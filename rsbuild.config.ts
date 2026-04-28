@@ -5,7 +5,11 @@ let commercialModule = './src/commercial-module';
 let communityModule = './src/community-module';
 import path from 'path';
 import glob from 'glob';
-const { tenantName, urlPrefix } = require('./apiconfig.json');
+const apiConfig = require('./apiconfig.json');
+const { urlPrefix } = apiConfig;
+// tenantName兼容字符串和数组；开发环境支持同一个前端服务同时访问多个后端租户。
+const tenantNameList = (Array.isArray(apiConfig.tenantName) ? apiConfig.tenantName : [apiConfig.tenantName]).filter(Boolean);
+const tenantNameSet = new Set(tenantNameList);
 const src = './src';
 let pageTitle = 'neatlogic';
 let login_Title = 'welcome';
@@ -124,8 +128,40 @@ function getPages(pageList) {
   return pages;
 }
 const pages = getPages(process.env.VUE_APP_PAGE_LIST);
-let tenantNames = process.env.NODE_ENV === 'development' ? tenantName : '';
-const ent = Object.fromEntries(Object.keys(pages).map(key => [tenantNames + '/' + key, pages[key].entry]));
+// rsbuild入口在开发环境按租户展开，保证/test/login和/develop/login等入口都能命中同一套页面。
+const ent = Object.fromEntries(
+  process.env.NODE_ENV === 'development'
+    ? tenantNameList.flatMap(tenantName => Object.keys(pages).map(key => [tenantName + '/' + key, pages[key].entry]))
+    : Object.keys(pages).map(key => ['/' + key, pages[key].entry])
+);
+function getTenantNameFromReq(req) {
+  // pathRewrite后req.url可能已经变成/neatlogic/...，因此优先使用前面缓存的租户或originalUrl。
+  const tenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
+  if (!tenantName || !tenantNameSet.has(tenantName)) {
+    return '';
+  }
+  req.neatlogicTenantName = tenantName;
+  return tenantName;
+}
+function setTenantHeader(proxyReq, req) {
+  // 后端通过Tenant请求头识别租户，不能再使用固定的apiconfig租户。
+  const tenantName = getTenantNameFromReq(req);
+  if (tenantName) {
+    proxyReq.setHeader('Tenant', tenantName);
+  }
+}
+function checkTenant(req, res) {
+  const tenantName = getTenantNameFromReq(req);
+  if (tenantName) {
+    // 同时写入原始请求头，避免代理库在不同钩子阶段读取不到动态租户。
+    req.headers.Tenant = tenantName;
+    req.headers.tenant = tenantName;
+    return undefined;
+  }
+  res.statusCode = 404;
+  res.end('Tenant is not configured');
+  return false;
+}
 const copyRsPack = copyPath ? [
   {
     from: resolve(copyPath), // 需要复制的目录
@@ -210,54 +246,61 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      [`/${tenantName}/anonymous/api/`]: {
+      '/([^/]+)/anonymous/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`^/${tenantName}/anonymous/api/(.*)`]: '/neatlogic/anonymous/api/$1' },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: { '^/([^/]+)/anonymous/api/(.*)': '/neatlogic/anonymous/api/$2' }
       },
-      [`/${tenantName}/any/api/`]: {
+      '/([^/]+)/any/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`^/${tenantName}/any/api/(.*)`]: '/neatlogic/any/api/$1' },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: { '^/([^/]+)/any/api/(.*)': '/neatlogic/any/api/$2' }
       },
-      [`/${tenantName}/public/api/`]: {
+      '/([^/]+)/public/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`^/${tenantName}/public/api/(.*)`]: '/neatlogic/public/api/$1' },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: { '^/([^/]+)/public/api/(.*)': '/neatlogic/public/api/$2' }
       },
-      [`/${tenantName}/mcp`]: {
+      '/([^/]+)/mcp': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`^/${tenantName}/mcp(.*)`]: '/neatlogic/api/mcp$1' },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: { '^/([^/]+)/mcp(.*)': '/neatlogic/api/mcp$2' }
       },
-      [`/${tenantName}/api/`]: {
+      '/([^/]+)/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { '^/([^/]+)/api/(.*)': '/neatlogic/api/$2' },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: { '^/([^/]+)/api/(.*)': '/neatlogic/api/$2' }
       },
-      [`/${tenantName}/tenant/`]: {
+      '/([^/]+)/tenant/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`/${tenantName}/tenant/check`]: '/neatlogic/tenant/check/' + tenantName },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: path => path.replace(/^\/([^/]+)\/tenant\/check$/, '/neatlogic/tenant/check/$1')
       },
-      [`/${tenantName}/login/`]: {
+      '/([^/]+)/login/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
-        pathRewrite: { [`/${tenantName}/login/check`]: '/neatlogic/login/check/' + tenantName },
-        headers: { Tenant: tenantName }
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
+        pathRewrite: path => path.replace(/^\/([^/]+)\/login\/check$/, '/neatlogic/login/check/$1')
       }
     }
   },

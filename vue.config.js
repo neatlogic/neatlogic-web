@@ -8,7 +8,13 @@ let commercialModule = './src/commercial-module';
 let communityModule = './src/community-module';
 let localUrl = '../neatlogic-web/src/resources';
 let pageTitle = 'neatlogic'; //页面标题名称
-const { tenantName, urlPrefix } = require('./apiconfig.json');
+const apiConfig = require('./apiconfig.json');
+const { urlPrefix } = apiConfig;
+// tenantName兼容字符串和数组；开发环境支持同一个前端服务同时访问多个后端租户。
+const tenantNameList = (Array.isArray(apiConfig.tenantName) ? apiConfig.tenantName : [apiConfig.tenantName]).filter(Boolean);
+const tenantNameSet = new Set(tenantNameList);
+// 默认打开第一个租户页面；实际接口转发租户会从当前请求路径动态识别。
+const tenantName = tenantNameList[0] || '';
 let faviconIcon = './public/resource/img/common/tsfavicon.png';
 let importCustomConfig = glob.sync(`${commercialModule}/**/customconfig.js`) || [];
 importCustomConfig.forEach(filePath => {
@@ -113,6 +119,24 @@ function getPages(pageList) {
   //console.log('pages', JSON.stringify(pages));
   return pages;
 }
+function getTenantPages(pages) {
+  if (process.env.NODE_ENV !== 'development') {
+    return pages;
+  }
+  // Vue CLI多页入口需要按租户展开，否则只有第一个租户能直接访问对应的html。
+  const tenantPages = {};
+  tenantNameList.forEach(tenantName => {
+    Object.keys(pages).forEach(pageName => {
+      const tenantPageName = `${tenantName}_${pageName}`;
+      tenantPages[tenantPageName] = {
+        ...pages[pageName],
+        filename: `${tenantName}/${pages[pageName].filename}`,
+        chunks: [`chunk-vendors`, `chunk-common`, tenantPageName]
+      };
+    });
+  });
+  return tenantPages;
+}
 function getModuleName(moduleName) {
   // 截取neatlofic-web-xxx xxx值
   let currentModuleName = moduleName ? JSON.parse(JSON.stringify(moduleName)) : '';
@@ -134,6 +158,34 @@ function getAllModuleList(defaultModuleList, modulePathList = []) {
 
 function resolve(dir) {
   return path.join(__dirname, dir);
+}
+function getTenantNameFromReq(req) {
+  // pathRewrite后req.url可能已经变成/neatlogic/...，因此优先使用前面缓存的租户或originalUrl。
+  const tenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
+  if (!tenantName || !tenantNameSet.has(tenantName)) {
+    return '';
+  }
+  req.neatlogicTenantName = tenantName;
+  return tenantName;
+}
+function setTenantHeader(proxyReq, req) {
+  // 后端通过Tenant请求头识别租户，不能再使用固定的apiconfig租户。
+  const tenantName = getTenantNameFromReq(req);
+  if (tenantName) {
+    proxyReq.setHeader('Tenant', tenantName);
+  }
+}
+function checkTenant(req, res) {
+  const tenantName = getTenantNameFromReq(req);
+  if (tenantName) {
+    // 同时写入原始请求头，避免代理库在不同钩子阶段读取不到动态租户。
+    req.headers.Tenant = tenantName;
+    req.headers.tenant = tenantName;
+    return undefined;
+  }
+  res.statusCode = 404;
+  res.end('Tenant is not configured');
+  return false;
 }
 const copyRsPack = copyPath
   ? [
@@ -185,11 +237,11 @@ module.exports = {
       }
     }
   },
-  publicPath: process.env.NODE_ENV === 'development' ? '/' + tenantName + '/' : '/', // 修复打包不需要带租户的问题
+  publicPath: '/', // 修复打包不需要带租户的问题
   assetsDir: 'resource',
   productionSourceMap: false,
   runtimeCompiler: true,
-  pages: getPages(process.env.VUE_APP_PAGE_LIST),
+  pages: getTenantPages(getPages(process.env.VUE_APP_PAGE_LIST)),
   configureWebpack: {
     performance: {
       hints: false
@@ -245,12 +297,19 @@ module.exports = {
     // }
   },
   devServer: {
-    open: true,
+    open: tenantName ? `/${tenantName}/login.html` : true,
     port: '8081',
     https: false,
     hot: true,
     client: {
       overlay: false
+    },
+    // 登录后进入前端路由时，按当前租户回退到对应html，避免跳到根目录404。
+    historyApiFallback: {
+      rewrites: tenantNameList.map(tenantName => ({
+        from: new RegExp(`^/${tenantName}/(?!.*\\.(?:js|css|json|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|map)$).*`),
+        to: `/${tenantName}/login.html`
+      }))
     },
     //disableHostCheck: true,
     proxy: {
@@ -258,66 +317,62 @@ module.exports = {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/anonymous/api/(.*)': '/neatlogic/anonymous/api/$2'
-        },
-        headers: {
-          Tenant: tenantName
         }
       },
       '/([^/]+)/any/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/any/api/(.*)': '/neatlogic/any/api/$2'
-        },
-        headers: {
-          Tenant: tenantName
         }
       },
       '/([^/]+)/public/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/public/api/(.*)': '/neatlogic/public/api/$2'
-        },
-        headers: {
-          Tenant: tenantName
         }
       },
       '/([^/]+)/mcp': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/mcp(.*)': '/neatlogic/api/mcp$2'
-        },
-        headers: {
-          Tenant: tenantName
         }
       },
       '/([^/]+)/api/': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/api/(.*)': '/neatlogic/api/$2'
-        },
-        headers: {
-          Tenant: tenantName
         }
       },
       '/([^/]+)/([^/]+)/check': {
         target: urlPrefix,
         changeOrigin: true,
         secure: false,
+        bypass: checkTenant,
+        onProxyReq: setTenantHeader,
         pathRewrite: {
           '^/([^/]+)/([^/]+)/check$': '/neatlogic/$2/check/$1'
         },
         headers: {
-          Tenant: tenantName,
           Env: 'uat'
         }
       }

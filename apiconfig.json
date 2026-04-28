@@ -1,4 +1,4 @@
 {
-  "tenantName": "develop",
-  "urlPrefix": "http://localhost:8282"
+  "tenantName": ["test", "develop"],
+  "urlPrefix": "http://localhost:8080"
 }
