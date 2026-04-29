@@ -10,11 +10,8 @@ let localUrl = '../neatlogic-web/src/resources';
 let pageTitle = 'neatlogic'; //页面标题名称
 const apiConfig = require('./apiconfig.json');
 const { urlPrefix } = apiConfig;
-// tenantName兼容字符串和数组；开发环境支持同一个前端服务同时访问多个后端租户。
-const tenantNameList = (Array.isArray(apiConfig.tenantName) ? apiConfig.tenantName : [apiConfig.tenantName]).filter(Boolean);
-const tenantNameSet = new Set(tenantNameList);
-// 默认打开第一个租户页面；实际接口转发租户会从当前请求路径动态识别。
-const tenantName = tenantNameList[0] || '';
+// tenantName只支持字符串：非空时只允许该租户；为空时允许任意租户，并从URL第一段识别。
+const tenantName = typeof apiConfig.tenantName === 'string' ? apiConfig.tenantName.trim() : '';
 let faviconIcon = './public/resource/img/common/tsfavicon.png';
 let importCustomConfig = glob.sync(`${commercialModule}/**/customconfig.js`) || [];
 importCustomConfig.forEach(filePath => {
@@ -120,20 +117,18 @@ function getPages(pageList) {
   return pages;
 }
 function getTenantPages(pages) {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== 'development' || !tenantName) {
     return pages;
   }
-  // Vue CLI多页入口需要按租户展开，否则只有第一个租户能直接访问对应的html。
+  // 配置固定租户时，Vue CLI多页入口需要加上租户目录，便于直接访问/tenant/page.html。
   const tenantPages = {};
-  tenantNameList.forEach(tenantName => {
-    Object.keys(pages).forEach(pageName => {
-      const tenantPageName = `${tenantName}_${pageName}`;
-      tenantPages[tenantPageName] = {
-        ...pages[pageName],
-        filename: `${tenantName}/${pages[pageName].filename}`,
-        chunks: [`chunk-vendors`, `chunk-common`, tenantPageName]
-      };
-    });
+  Object.keys(pages).forEach(pageName => {
+    const tenantPageName = `${tenantName}_${pageName}`;
+    tenantPages[tenantPageName] = {
+      ...pages[pageName],
+      filename: `${tenantName}/${pages[pageName].filename}`,
+      chunks: [`chunk-vendors`, `chunk-common`, tenantPageName]
+    };
   });
   return tenantPages;
 }
@@ -161,12 +156,12 @@ function resolve(dir) {
 }
 function getTenantNameFromReq(req) {
   // pathRewrite后req.url可能已经变成/neatlogic/...，因此优先使用前面缓存的租户或originalUrl。
-  const tenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
-  if (!tenantName || !tenantNameSet.has(tenantName)) {
+  const requestTenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
+  if (!requestTenantName || (tenantName && requestTenantName !== tenantName)) {
     return '';
   }
-  req.neatlogicTenantName = tenantName;
-  return tenantName;
+  req.neatlogicTenantName = requestTenantName;
+  return requestTenantName;
 }
 function setTenantHeader(proxyReq, req) {
   // 后端通过Tenant请求头识别租户，不能再使用固定的apiconfig租户。
@@ -186,6 +181,26 @@ function checkTenant(req, res) {
   res.statusCode = 404;
   res.end('Tenant is not configured');
   return false;
+}
+function getHistoryApiFallbackRewrites() {
+  if (tenantName) {
+    return [
+      {
+        from: new RegExp(`^/${tenantName}/(?!.*\\.(?:js|css|json|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|map)$).*`),
+        to: `/${tenantName}/index.html`
+      }
+    ];
+  }
+  return [
+    {
+      from: /^\/[^/]+\/([^/]+\.html)$/,
+      to: context => `/${context.parsedUrl.pathname.split('/')[2]}`
+    },
+    {
+      from: /^\/[^/]+\/(?!.*\.(?:js|css|json|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|map)$).*/,
+      to: '/index.html'
+    }
+  ];
 }
 const copyRsPack = copyPath
   ? [
@@ -304,12 +319,9 @@ module.exports = {
     client: {
       overlay: false
     },
-    // 登录后进入前端路由时，按当前租户回退到对应html，避免跳到根目录404。
+    // tenantName为空时，/任意租户/page.html回退到/page.html，但浏览器地址栏保留租户段供前端识别。
     historyApiFallback: {
-      rewrites: tenantNameList.map(tenantName => ({
-        from: new RegExp(`^/${tenantName}/(?!.*\\.(?:js|css|json|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|map)$).*`),
-        to: `/${tenantName}/login.html`
-      }))
+      rewrites: getHistoryApiFallbackRewrites()
     },
     //disableHostCheck: true,
     proxy: {

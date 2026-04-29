@@ -7,9 +7,8 @@ import path from 'path';
 import glob from 'glob';
 const apiConfig = require('./apiconfig.json');
 const { urlPrefix } = apiConfig;
-// tenantName兼容字符串和数组；开发环境支持同一个前端服务同时访问多个后端租户。
-const tenantNameList = (Array.isArray(apiConfig.tenantName) ? apiConfig.tenantName : [apiConfig.tenantName]).filter(Boolean);
-const tenantNameSet = new Set(tenantNameList);
+// tenantName只支持字符串：非空时只允许该租户；为空时允许任意租户，并从URL第一段识别。
+const tenantName = typeof apiConfig.tenantName === 'string' ? apiConfig.tenantName.trim() : '';
 const src = './src';
 let pageTitle = 'neatlogic';
 let login_Title = 'welcome';
@@ -128,20 +127,20 @@ function getPages(pageList) {
   return pages;
 }
 const pages = getPages(process.env.VUE_APP_PAGE_LIST);
-// rsbuild入口在开发环境按租户展开，保证/test/login和/develop/login等入口都能命中同一套页面。
+// 配置固定租户时，rsbuild入口在开发环境按租户展开；tenantName为空时保留无租户入口，由URL租户驱动代理。
 const ent = Object.fromEntries(
-  process.env.NODE_ENV === 'development'
-    ? tenantNameList.flatMap(tenantName => Object.keys(pages).map(key => [tenantName + '/' + key, pages[key].entry]))
+  process.env.NODE_ENV === 'development' && tenantName
+    ? Object.keys(pages).map(key => [tenantName + '/' + key, pages[key].entry])
     : Object.keys(pages).map(key => ['/' + key, pages[key].entry])
 );
 function getTenantNameFromReq(req) {
   // pathRewrite后req.url可能已经变成/neatlogic/...，因此优先使用前面缓存的租户或originalUrl。
-  const tenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
-  if (!tenantName || !tenantNameSet.has(tenantName)) {
+  const requestTenantName = req.neatlogicTenantName || (req.originalUrl || req.url).match(/^\/([^/]+)/)?.[1];
+  if (!requestTenantName || (tenantName && requestTenantName !== tenantName)) {
     return '';
   }
-  req.neatlogicTenantName = tenantName;
-  return tenantName;
+  req.neatlogicTenantName = requestTenantName;
+  return requestTenantName;
 }
 function setTenantHeader(proxyReq, req) {
   // 后端通过Tenant请求头识别租户，不能再使用固定的apiconfig租户。
