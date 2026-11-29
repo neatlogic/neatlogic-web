@@ -335,6 +335,7 @@ module.exports = {
   }
 };
 
+// 支持动态多租户
 if (process.env.NODE_ENV === 'development') {
   const devServer = module.exports.devServer;
   Object.values(devServer.proxy).forEach(proxy => {
@@ -359,6 +360,17 @@ if (process.env.NODE_ENV === 'development') {
         req.url = req.url.replace(/^\/[^/]+\/([^/?]+\.html)(?=\?|$)/, (_, page) => `/${tenantName}/${page}`)
           .replace(/^\/[^/]+\/resource\//, () => `/${tenantName}/resource/`);
         next();
+      }
+    });
+    // 静态资源优先处理，租户短地址再跳到首页，由现有认证逻辑决定是否登录。
+    middlewares.push({
+      name: 'tenant-root',
+      middleware(req, res, next) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        const match = req.url.match(/^\/([^/.?]+)\/?(\?.*)?$/);
+        if (!match || ['resource', 'ws', 'sockjs-node'].includes(match[1])) return next();
+        res.writeHead(302, { Location: `/${match[1]}/index.html${match[2] || ''}` });
+        return res.end();
       }
     });
     return middlewares;
