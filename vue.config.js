@@ -9,6 +9,9 @@ let communityModule = './src/community-module';
 let localUrl = '../neatlogic-web/src/resources';
 let pageTitle = 'neatlogic'; //页面标题名称
 const { tenantName, urlPrefix } = require('./apiconfig.json');
+if (typeof tenantName !== 'string' || !tenantName.trim()) {
+  throw new Error('apiconfig.json 的 tenantName 必须是非空字符串，例如 "develop"，不支持数组或其他类型。');
+}
 let faviconIcon = './public/resource/img/common/tsfavicon.png';
 let importCustomConfig = glob.sync(`${commercialModule}/**/customconfig.js`) || [];
 importCustomConfig.forEach(filePath => {
@@ -331,3 +334,37 @@ module.exports = {
     }
   }
 };
+
+if (process.env.NODE_ENV === 'development') {
+  const devServer = module.exports.devServer;
+  Object.values(devServer.proxy).forEach(proxy => {
+    proxy.onProxyReq = (proxyReq, req) => {
+      // 原配置保持不变，每次转发时用原始 URL 的租户覆盖实际请求头。
+      proxyReq.setHeader('Tenant', req.originalUrl.split('/')[1]);
+    };
+  });
+  devServer.historyApiFallback = false;
+  devServer.static = { publicPath: ['/', `/${tenantName}/`] };
+  devServer.setupMiddlewares = middlewares => {
+    middlewares.unshift({
+      name: 'dynamic-tenant',
+      middleware(req, res, next) {
+        req.originalUrl = req.originalUrl || req.url;
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        if (req.url === '/' || req.url.startsWith('/?')) {
+          res.writeHead(302, { Location: `/${tenantName}/index.html${req.url.slice(1)}` });
+          return res.end();
+        }
+        // 只映射服务端文件路径，保留地址栏租户、页面名称和查询参数。
+        req.url = req.url.replace(/^\/[^/]+\/([^/?]+\.html)(?=\?|$)/, (_, page) => `/${tenantName}/${page}`)
+          .replace(/^\/[^/]+\/resource\//, () => `/${tenantName}/resource/`);
+        next();
+      }
+    });
+    return middlewares;
+  };
+  // 兼容校验接口的查询参数，不修改上方原有代理配置块。
+  devServer.proxy['/([^/]+)/([^/]+)/check'].pathRewrite = {
+    '^/([^/]+)/([^/]+)/check(?=\\?|$)': '/neatlogic/$2/check/$1'
+  };
+}
