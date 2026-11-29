@@ -1,4 +1,4 @@
-import { rspack, defineConfig } from '@rsbuild/core';
+import { rspack, defineConfig, type ProxyOptions, type Connect } from '@rsbuild/core';
 import { pluginVue2 } from '@rsbuild/plugin-vue2';
 import { pluginLess } from '@rsbuild/plugin-less';
 let commercialModule = './src/commercial-module';
@@ -6,6 +6,9 @@ let communityModule = './src/community-module';
 import path from 'path';
 import glob from 'glob';
 const { tenantName, urlPrefix } = require('./apiconfig.json');
+if (typeof tenantName !== 'string' || !tenantName.trim()) {
+  throw new Error('apiconfig.json 的 tenantName 必须是非空字符串，例如 "develop"，不支持数组或其他类型。');
+}
 const src = './src';
 let pageTitle = 'neatlogic';
 let login_Title = 'welcome';
@@ -155,7 +158,7 @@ const copyFavicon = faviconPath ? [
     noErrorOnMissing: true // 忽略文件不存在的错误
   }
 ] : [];
-export default defineConfig({
+const config = defineConfig({
   plugins: [pluginVue2(), pluginLess({
     lessLoaderOptions: {
       lessOptions: {
@@ -288,3 +291,48 @@ export default defineConfig({
     }
   }
 });
+
+// 仅在开发环境追加动态租户处理，保留上方原有代理配置和生产路径。
+if (process.env.NODE_ENV === 'development') {
+  const server = config.server!;
+  Object.entries(server.proxy as Record<string, ProxyOptions>).forEach(([prefix, proxy]) => {
+    const route = prefix.slice(tenantName.length + 1);
+    // 项内 context 覆盖固定租户前缀，沿用原代理类别和顺序。
+    proxy.context = pathname => pathname.replace(/^\/[^/]+/, '').startsWith(route);
+    proxy.pathRewrite = requestPath =>
+      route === '/tenant/' || route === '/login/'
+        ? requestPath.replace(/^\/([^/]+)\/(tenant|login)\/check/, '/neatlogic/$2/check/$1')
+        : requestPath.replace(/^\/[^/]+/, '/neatlogic');
+    proxy.onProxyReq = (proxyReq, req) => {
+      // 使用前置中间件保存的原始 URL，避免重写后误把 neatlogic 当作租户。
+      proxyReq.setHeader('Tenant', (req as Connect.IncomingMessage).originalUrl!.split('/')[1]);
+    };
+  });
+  server.htmlFallback = false;
+  server.historyApiFallback = false;
+  config.dev!.setupMiddlewares = middlewares => {
+    middlewares.unshift((req, res, next) => {
+      const requestUrl = req.url || '/';
+      req.originalUrl = req.originalUrl || requestUrl;
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (requestUrl === '/' || requestUrl.startsWith('/?')) {
+        res.writeHead(302, { Location: `/${tenantName}/index.html${requestUrl.slice(1)}` });
+        return res.end();
+      }
+      // 只改服务端文件路径，保留地址栏租户、同名页面和查询参数；Rsbuild 资源位于根目录。
+      req.url = requestUrl.replace(/^\/[^/]+\/([^/?]+\.html)(?=\?|$)/, (_, page) => `/${tenantName}/${page}`)
+        .replace(/^\/[^/]+\/resource\//, '/resource/');
+      next();
+    });
+    // 静态资源优先处理，租户短地址再跳到首页，并保留热更新端点。
+    middlewares.push((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      const match = (req.url || '').match(/^\/([^/.?]+)\/?(\?.*)?$/);
+      if (!match || ['resource', 'ws', 'sockjs-node', 'rsbuild-hmr'].includes(match[1])) return next();
+      res.writeHead(302, { Location: `/${match[1]}/index.html${match[2] || ''}` });
+      return res.end();
+    });
+  };
+}
+
+export default config;
