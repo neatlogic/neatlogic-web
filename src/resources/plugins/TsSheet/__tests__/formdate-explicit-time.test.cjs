@@ -240,6 +240,48 @@ for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20
     assert.equal(vm.field.valid(), true);
     assert.equal(vm.$el.querySelector('input').value, `${date} 18:40`);
   });
+  test(`${style} 样式：切换字段和点击空白处校验时间，面板内切换不误报`, async() => {
+    const vm = await mount({ style, config: { validType: ['workdate'] } }, true);
+    const other = await mount({ type: 'date', format: 'yyyy-MM-dd' });
+    await pickDay(vm, 2);
+    assert.equal(vm.field.validMesage, '');
+    // 点击另一个日期输入框，走真实外部点击事件，原字段应显示提示且不发工作时间请求。
+    other.$el.querySelector('input').click();
+    await flush();
+    assert.equal(vm.picker().visible, false);
+    assert.equal(vm.value, date);
+    assert.equal(vm.field.validMesage, '请选择时间');
+    assert.equal(vm.$el.querySelector('.form-error-tip').textContent, '请选择时间');
+    assert.equal(vm.workCalls, 0);
+    vm.$el.querySelector('input').click();
+    await flush();
+    vm.picker().$refs.pickerPanel.$el.querySelector('button').click();
+    await flush();
+    assert.equal(vm.picker().visible, true);
+    assert.equal(vm.field.validMesage, '');
+    // 打开时间面板后未选时间就离开，必须重新提示；完成时间后离开不应误报。
+    document.body.click();
+    await flush();
+    assert.equal(vm.picker().visible, false);
+    assert.equal(vm.field.validMesage, '请选择时间');
+    vm.$el.querySelector('input').click();
+    await flush();
+    await selectTime(vm, 'hours', 0);
+    document.body.click();
+    await flush();
+    assert.equal(vm.picker().visible, false);
+    assert.equal(vm.value, `${date} 00:00`);
+    assert.equal(vm.field.validMesage, '');
+    // 清空后再次打开并离开，非必填空值保持无错误提示。
+    vm.picker().handleClear();
+    await flush();
+    vm.$el.querySelector('input').click();
+    await flush();
+    document.body.click();
+    await flush();
+    assert.equal(vm.value, null);
+    assert.equal(vm.field.validMesage, '');
+  });
 }
 
 test('三种样式切换保留日期及时间选择状态', async() => {

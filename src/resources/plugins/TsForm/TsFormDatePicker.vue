@@ -391,6 +391,10 @@ export default {
       this.$emit('on-ok');
     },
     onClickoutside() {
+      // 离开组件关闭面板时校验未补全的时间；面板内部切换不触发此事件。
+      if (this.isTimePending) {
+        this.valid();
+      }
       //点击外部关闭下拉菜单时触发
       this.$emit('on-clickoutside');
     },
