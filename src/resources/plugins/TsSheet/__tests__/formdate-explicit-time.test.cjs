@@ -171,13 +171,17 @@ for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20
     assert.equal(vm.field.validMesage, '请选择时间');
     assert.equal(vm.picker().visible, true);
     assert.equal(vm.picker().opened, true);
+    // 提示必须在展开的面板内部，不能只断言输入框下方存在一段可能被遮住的文字。
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
     assert.ok((await vm.$refs.field.validData({ channelUuid: 'channel' })).length);
     assert.equal(vm.workCalls, 0);
     vm.picker().$refs.pickerPanel.handleToggleTime();
     await flush();
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
     await confirm(vm);
     assert.equal(vm.picker().visible, true);
     await selectTime(vm, 'minutes', 0);
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]'), null);
     assert.equal(vm.value, `${date} 00:00`);
     assert.equal(vm.field.valid(), true);
     await confirm(vm);
@@ -215,6 +219,8 @@ for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20
     assert.equal(vm.okCount, 0);
     vm.picker().handleClear();
     await flush();
+    // 清空后面板提示与原输入框提示同步消失。
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]'), null);
     assert.equal(vm.value, null);
     assert.equal(vm.field.valid(), true);
     assert.equal(vm.field.validMesage, '');

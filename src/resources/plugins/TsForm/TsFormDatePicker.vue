@@ -14,7 +14,7 @@
         :is="isExplicitTimeRequired ? 'ExplicitTimeDatePicker' : 'DatePicker'"
         v-if="type != 'time' && type != 'timerange'"
         v-model="currentValue"
-        v-bind="isExplicitTimeRequired ? {beforeConfirm: beforeTimeConfirm} : {}"
+        v-bind="isExplicitTimeRequired ? {beforeConfirm: beforeTimeConfirm, timeRequiredMessage: isTimePending ? validMesage : ''} : {}"
         style="width:100%"
         :placement="placement"
         :class="getClass"
@@ -83,7 +83,7 @@
   </div>
 </template>
 <script>
-// 局部继承原日期选择器，仅补充关闭面板前的校验入口，不修改全局组件。
+// 局部继承原日期选择器，补充确认前校验与面板内提示，不修改全局组件。
 import Vue from 'vue';
 import DatePicker from 'neatlogic-ui/iview/components/date-picker';
 import { parseDate } from 'neatlogic-ui/iview/components/date-picker/util';
@@ -91,14 +91,29 @@ import formMixins from '@/resources/mixins/formMixins.js';
 import formScrollMixins from '@/resources/mixins/formScrollMixins.js';
 
 const CalendarPicker = Vue.extend(DatePicker);
+// 复用原面板的渲染和事件，在其内容下方显示提示，避免被 transfer 弹层遮住。
+const DatePanel = Vue.extend(CalendarPicker.options.components.DatePickerPanel);
 
 export default {
   name: 'TsFormDatePicker',
   tagComponent: 'TsForm',
   components: {
     ExplicitTimeDatePicker: {
+      components: {
+        DatePickerPanel: {
+          extends: DatePanel,
+          props: { timeRequiredMessage: String },
+          render(h) {
+            // clearfix 包住原面板的浮动内容，提示使用 base.md 中已有的通用样式。
+            return h('div', [
+              h('div', { class: 'clearfix' }, [DatePanel.options.render.call(this, h)]),
+              this.timeRequiredMessage ? h('div', { class: 'text-error tips pl-sm pr-sm pb-sm', attrs: { role: 'alert' } }, this.timeRequiredMessage) : null
+            ]);
+          }
+        }
+      },
       extends: CalendarPicker,
-      props: { beforeConfirm: Function },
+      props: { beforeConfirm: Function, timeRequiredMessage: String },
       methods: {
         onPickSuccess() {
           // on-ok 在关闭后触发，因此必须在原确认方法之前拦截未选时间的值。
@@ -106,6 +121,20 @@ export default {
             return;
           }
           CalendarPicker.options.methods.onPickSuccess.call(this);
+        }
+      },
+      computed: {
+        ownPickerProps() {
+          // 保留禁用日期等原面板配置，仅增加当前时间校验提示。
+          return { ...CalendarPicker.options.computed.ownPickerProps.call(this), timeRequiredMessage: this.timeRequiredMessage };
+        }
+      },
+      watch: {
+        timeRequiredMessage() {
+          // 提示出现或消失会改变面板高度，重新定位以兼容向上展开和窗口边界。
+          if (this.visible) {
+            this.$nextTick(this.updatePopper);
+          }
         }
       }
     }
