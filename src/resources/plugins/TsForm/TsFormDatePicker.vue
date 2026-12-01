@@ -9,7 +9,6 @@
       :class="borderClass"
       :style="getStyle"
     >
-      <!-- 显式选择时间时使用确认前校验，其他日期控件继续使用原选择器。 -->
       <component
         :is="isExplicitTimeRequired ? 'ExplicitTimeDatePicker' : 'DatePicker'"
         v-if="type != 'time' && type != 'timerange'"
