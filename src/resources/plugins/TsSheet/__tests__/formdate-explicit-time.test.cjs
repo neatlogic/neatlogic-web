@@ -55,13 +55,14 @@ const button = {
 const icon = { render(h) { return h('i'); } };
 
 // 使用工程已安装的编译器加载生产源码，日期解析和事件链路不使用替身。
-function load(filename) {
+function load(filename, transformedSource) {
   filename = [filename, `${filename}.js`, `${filename}.vue`, path.join(filename, 'index.js')].find(file => fs.existsSync(file) && fs.statSync(file).isFile());
   assert.ok(filename, '模块必须存在');
-  if (cache.has(filename)) return cache.get(filename).exports;
+  // 构建回归可传入经过路径注入的源码，避免复用未经 loader 处理的组件缓存。
+  if (!transformedSource && cache.has(filename)) return cache.get(filename).exports;
   const module = { exports: {} };
-  cache.set(filename, module);
-  const source = fs.readFileSync(filename, 'utf8');
+  if (!transformedSource) cache.set(filename, module);
+  const source = transformedSource || fs.readFileSync(filename, 'utf8');
   const descriptor = filename.endsWith('.vue') ? parse({ source, filename }) : null;
   const code = transformSync(descriptor ? descriptor.script.content : source, {
     filename, babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-modules-commonjs']
@@ -112,11 +113,12 @@ async function flush() {
   for (let i = 0; i < 6; i++) await Vue.nextTick();
   assert.deepEqual(errors.splice(0), []);
 }
-async function mount(props = {}, sheet = false) {
+// 构建回归使用处理后的日期组件，其余用例沿用原组件。
+async function mount(props = {}, sheet = false, formDate = FormDate) {
   const vm = new Vue({
     data: () => ({ value: props.value || '', format: props.format || 'yyyy-MM-dd HH:mm', style: props.style || '-', extra: props, okCount: 0, workCalls: 0 }),
     render(h) {
-      return h(sheet ? FormDate : FormDatePicker, {
+      return h(sheet ? formDate : FormDatePicker, {
         ref: 'field',
         props: sheet ? {
           ...this.extra, value: this.value, mode: 'read',
@@ -191,6 +193,30 @@ test.afterEach(async() => {
   await flush();
 });
 test.after(() => dom.window.close());
+
+// 模拟发布环境的换行与真实路径注入，验证预览渲染和保存所需的继承校验方法。
+for (const [name, newline] of [['LF', '\n'], ['CRLF', '\r\n']]) {
+  test(`${name} 源码经路径注入后正常显示日期组件并保留保存校验`, async() => {
+    const filename = path.join(src, 'resources/plugins/TsSheet/form/component/formdate.vue');
+    const source = fs.readFileSync(filename, 'utf8').replace(/\r\n/g, '\n').replace(/\n/g, newline);
+    const transformed = require(path.join(root, 'vue-path-injector.js')).call({ rootContext: root, resourcePath: filename }, source);
+    const descriptor = parse({ source: transformed, filename });
+    assert.deepEqual(descriptor.errors, []);
+    assert.ok(descriptor.script, '路径注入不得吞掉组件 script');
+    const vm = await mount({}, true, load(filename, transformed).default);
+    assert.ok(vm.$el.querySelector('input'), '预览必须渲染日期输入框');
+    const field = vm.$refs.field;
+    assert.equal(typeof field.validConfigBase, 'function');
+    Vue.set(field.formItem, 'key', 'date1');
+    Vue.set(field.formItem, 'label', '日期_1');
+    assert.deepEqual(field.validConfigBase(), []);
+    // 保存校验仍阻止不完整的默认时间，不能通过跳过校验来掩盖组件加载异常。
+    Vue.set(field.formItem.config, 'defaultValue', 'others_2026-12-02');
+    assert.deepEqual(field.validConfigBase(), [{ field: 'defaultValue', error: '请选择时间' }]);
+    field.formItem.config.defaultValue = 'others_2026-12-02 00:00';
+    assert.deepEqual(field.validConfigBase(), []);
+  });
+}
 
 for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20261202']]) {
   test(`${style} 样式：编辑面板指定日期默认值的选择、失焦及保存校验`, async() => {

@@ -160,7 +160,6 @@
     </TsFormItem>
     <!-- 默认值 -->
     <TsFormItem :label="$t('page.defaultvalue')" labelPosition="top">
-      <!-- 保存配置时沿用现有错误背景，标记未补全时间的指定日期。 -->
       <div class="padding-sm radius-sm" :class="validClass('defaultValue')">
         <div>{{ $t('page.custom') }}</div>
         <!-- 自定义组件 -->
@@ -181,7 +180,6 @@
               ></TsFormSelect>
             </Col>
             <Col v-if="nowExpression=='others'" span="12">
-              <!-- 指定日期默认值沿用表单日期时间的校验与提示，三种样式统一启用。 -->
               <TsFormDatePicker
                 v-model="defaultValue"
                 value-type="format"

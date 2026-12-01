@@ -1,5 +1,4 @@
 <template>
-  <!-- 年月日时分格式的三种样式均要求主动选择时间，纯日期格式不启用。 -->
   <TsFormDatePicker
     ref="formitem"
     :value="actualValue"
@@ -20,6 +19,7 @@
   ></TsFormDatePicker>
 </template>
 <script>
+// 年月日时分的三种样式均要求主动选择时间；注释放在脚本区，避免 LF 构建时路径注入破坏模板首行注释。
 import base from './base.vue';
 import validmixin from './common/validate-mixin.js';
 import TsFormDatePicker from '@/resources/plugins/TsForm/TsFormDatePicker';
