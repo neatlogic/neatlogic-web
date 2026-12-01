@@ -93,6 +93,16 @@ Vue.component('DatePicker', DatePicker);
 Vue.component('TimePicker', load(path.join(ui, 'components/time-picker/index.js')).default);
 const FormDatePicker = load(path.join(src, 'resources/plugins/TsForm/TsFormDatePicker.vue')).default;
 const FormDate = load(path.join(src, 'resources/plugins/TsSheet/form/component/formdate.vue')).default;
+// 挂载真实默认值配置模板，布局及无关输入组件使用替身，保留日期选择与配置写回逻辑。
+const configLayout = { functional: true, render: (h, context) => h('div', context.children) };
+const FormDateConfig = {
+  ...load(path.join(src, 'resources/plugins/TsSheet/form/config/formdate-conf.vue')).default,
+  components: {
+    TsFormDatePicker: FormDatePicker,
+    TsFormItem: configLayout, TsFormRadio: configLayout, TsFormSelect: configLayout, TsFormInput: configLayout,
+    TsRow: configLayout, Col: configLayout, Checkbox: configLayout, Poptip: configLayout
+  }
+};
 const dateUtils = load(path.join(ui, 'components/date-picker/util.js'));
 $utils.handleInvalidDate = (value, format, styleType) => typeof value === 'string' ? dateUtils.parseDate(value, format.replace(/-/g, styleType || '-').replace(/\|/g, '')) : value;
 $utils.getDateByFormat = (value, format) => dateUtils.formatDate(new Date(value), format);
@@ -140,6 +150,28 @@ async function pickDay(vm, day) {
   table.handleClick(cell, { stopPropagation() {} });
   await flush();
 }
+async function mountDefaultConfig(config = {}, disabled = false) {
+  // 同时挂载编辑面板与表单组件，验证同一份默认值配置在选择、回填及保存校验中的行为。
+  const vm = new Vue({
+    data: () => ({ formItem: {
+      uuid: 'date1', key: 'date1', label: '日期_1', handler: 'formdate',
+      config: { format: 'yyyy-MM-dd HH:mm', styleType: '-', ...config }
+    } }),
+    render(h) {
+      return h('div', [
+        h(FormDateConfig, { ref: 'config', props: { formItem: this.formItem, formItemList: [this.formItem], disabled } }),
+        h(FormDate, { ref: 'form', props: { formItem: this.formItem, formItemList: [this.formItem], mode: 'edit' } })
+      ]);
+    }
+  });
+  vm.$mount();
+  document.body.appendChild(vm.$el);
+  roots.push(vm);
+  await flush();
+  vm.field = vm.$refs.config.$children.find(child => child.$options.name === 'TsFormDatePicker');
+  vm.picker = () => vm.field.$children[0];
+  return vm;
+}
 async function selectTime(vm, part, value) {
   const panel = vm.picker().$refs.pickerPanel;
   if (panel.currentView !== 'time') panel.handleToggleTime();
@@ -161,6 +193,50 @@ test.afterEach(async() => {
 test.after(() => dom.window.close());
 
 for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20261202']]) {
+  test(`${style} 样式：编辑面板指定日期默认值的选择、失焦及保存校验`, async() => {
+    const vm = await mountDefaultConfig({ styleType: style });
+    await pickDay(vm, 2);
+    assert.equal(vm.field.$el.querySelector('input').value, date);
+    assert.equal(vm.formItem.config.defaultValue, `others_${date}`);
+    assert.deepEqual(vm.$refs.form.validConfigBase(), [{ field: 'defaultValue', error: '请选择时间' }]);
+    await confirm(vm);
+    assert.equal(vm.picker().visible, true);
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
+    vm.picker().$refs.pickerPanel.$el.querySelector('button').click();
+    await flush();
+    assert.equal(vm.field.validMesage, '');
+    assert.equal(vm.field.isTimePending, true);
+    document.body.click();
+    await flush();
+    assert.equal(vm.field.validMesage, '请选择时间');
+    vm.picker().handleFocus();
+    await flush();
+    await selectTime(vm, 'minutes', 0);
+    await confirm(vm);
+    assert.equal(vm.picker().visible, false);
+    assert.equal(vm.formItem.config.defaultValue, `others_${date} 00:00`);
+    assert.deepEqual(vm.$refs.form.validConfigBase(), []);
+    await pickDay(vm, 3);
+    assert.equal(vm.formItem.config.defaultValue, `others_${date.replace(/02$/, '03')}`);
+    assert.equal(vm.field.isTimePending, true);
+    // 未选时间时切换日期样式，仍保持日期单独值，不丢失日期或自动补零。
+    vm.formItem.config.styleType = style === '/' ? '|' : '/';
+    await flush();
+    assert.equal(vm.formItem.config.defaultValue, style === '/' ? 'others_20261203' : 'others_2026/12/03');
+    assert.equal(vm.field.isTimePending, true);
+    vm.picker().handleClear();
+    await flush();
+    assert.equal(vm.formItem.config.defaultValue, 'others');
+    assert.equal(vm.field.validMesage, '');
+    assert.deepEqual(vm.$refs.form.validConfigBase(), []);
+    // 已保存的完整午夜值正常回填，更换日期后才重新要求选择时间。
+    const filled = await mountDefaultConfig({ styleType: style, defaultValue: `others_${date} 00:00` });
+    assert.equal(filled.field.$el.querySelector('input').value, `${date} 00:00`);
+    assert.equal(filled.field.isTimePending, false);
+    assert.deepEqual(filled.$refs.form.validConfigBase(), []);
+    await pickDay(filled, 3);
+    assert.equal(filled.field.isTimePending, true);
+  });
   test(`${style} 样式：日期单独值、确认拦截、显式午夜、更换日期、表单提交`, async() => {
     const vm = await mount({ style, config: { validType: ['workdate'] } }, true);
     await pickDay(vm, 2);
@@ -283,6 +359,23 @@ for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20
     assert.equal(vm.field.validMesage, '');
   });
 }
+
+test('编辑面板纯日期、相对日期默认值与禁用状态保持兼容', async() => {
+  // 时间必选只用于年月日时分格式的指定日期，其他默认值模式保持原规则。
+  for (const [format, value] of [['yyyy-MM-dd', '2026-12-02'], ['yyyy-MM', '2026-12'], ['yyyy', '2026']]) {
+    const vm = await mountDefaultConfig({ format, defaultValue: `others_${value}` });
+    assert.equal(vm.field.isExplicitTimeRequired, false);
+    assert.deepEqual(vm.$refs.form.validConfigBase(), []);
+  }
+  for (const defaultValue of ['equal', 'less-than_1_day', 'greater-than_1_day']) {
+    const vm = await mountDefaultConfig({ defaultValue });
+    assert.equal(vm.field, undefined);
+    assert.deepEqual(vm.$refs.form.validConfigBase(), []);
+  }
+  const disabled = await mountDefaultConfig({ defaultValue: 'others_2026-12-02 00:00' }, true);
+  assert.equal(disabled.field.disabled, true);
+  assert.equal(disabled.field.$el.querySelector('input').disabled, true);
+});
 
 test('三种样式切换保留日期及时间选择状态', async() => {
   const vm = await mount({}, true);
