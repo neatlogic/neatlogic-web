@@ -175,11 +175,19 @@ for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20
     assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
     assert.ok((await vm.$refs.field.validData({ channelUuid: 'channel' })).length);
     assert.equal(vm.workCalls, 0);
-    vm.picker().$refs.pickerPanel.handleToggleTime();
+    // 点击真实“选择时间”按钮即清除提示，但日期值及时间待选择状态必须保持。
+    vm.picker().$refs.pickerPanel.$el.querySelector('button').click();
     await flush();
-    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
+    assert.equal(vm.picker().$refs.pickerPanel.currentView, 'time');
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]'), null);
+    assert.equal(vm.field.validMesage, '');
+    assert.equal(vm.value, date);
+    assert.equal(vm.field.isTimePending, true);
+    // 未点小时或分钟直接确认，仍需重新提示并阻止面板关闭。
     await confirm(vm);
     assert.equal(vm.picker().visible, true);
+    assert.equal(vm.field.validMesage, '请选择时间');
+    assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]').textContent, '请选择时间');
     await selectTime(vm, 'minutes', 0);
     assert.equal(vm.picker().$refs.pickerPanel.$el.querySelector('[role="alert"]'), null);
     assert.equal(vm.value, `${date} 00:00`);

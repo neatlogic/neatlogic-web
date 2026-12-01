@@ -14,7 +14,7 @@
         :is="isExplicitTimeRequired ? 'ExplicitTimeDatePicker' : 'DatePicker'"
         v-if="type != 'time' && type != 'timerange'"
         v-model="currentValue"
-        v-bind="isExplicitTimeRequired ? {beforeConfirm: beforeTimeConfirm, timeRequiredMessage: isTimePending ? validMesage : ''} : {}"
+        v-bind="isExplicitTimeRequired ? {beforeConfirm: beforeTimeConfirm, timeRequiredMessage: isTimePending ? validMesage : '', onTimePanelOpen: clearTimeRequiredMessage} : {}"
         style="width:100%"
         :placement="placement"
         :class="getClass"
@@ -102,7 +102,16 @@ export default {
       components: {
         DatePickerPanel: {
           extends: DatePanel,
-          props: { timeRequiredMessage: String },
+          props: { timeRequiredMessage: String, onTimePanelOpen: Function },
+          methods: {
+            handleToggleTime() {
+              // 点击“选择时间”时清除提示，切换面板本身不代表已经选择了时间。
+              DatePanel.options.methods.handleToggleTime.call(this);
+              if (this.currentView === 'time' && this.onTimePanelOpen) {
+                this.onTimePanelOpen();
+              }
+            }
+          },
           render(h) {
             // clearfix 包住原面板的浮动内容，提示使用 base.md 中已有的通用样式。
             return h('div', [
@@ -113,7 +122,7 @@ export default {
         }
       },
       extends: CalendarPicker,
-      props: { beforeConfirm: Function, timeRequiredMessage: String },
+      props: { beforeConfirm: Function, timeRequiredMessage: String, onTimePanelOpen: Function },
       methods: {
         onPickSuccess() {
           // on-ok 在关闭后触发，因此必须在原确认方法之前拦截未选时间的值。
@@ -125,8 +134,8 @@ export default {
       },
       computed: {
         ownPickerProps() {
-          // 保留禁用日期等原面板配置，仅增加当前时间校验提示。
-          return { ...CalendarPicker.options.computed.ownPickerProps.call(this), timeRequiredMessage: this.timeRequiredMessage };
+          // 保留禁用日期等原面板配置，传递时间校验提示及打开时间面板的回调。
+          return { ...CalendarPicker.options.computed.ownPickerProps.call(this), timeRequiredMessage: this.timeRequiredMessage, onTimePanelOpen: this.onTimePanelOpen };
         }
       },
       watch: {
@@ -260,6 +269,12 @@ export default {
     beforeTimeConfirm() {
       // 只拦截时间未补全的确认，其他日期校验仍沿用原有触发时机。
       return !this.isTimePending || this.valid();
+    },
+    clearTimeRequiredMessage() {
+      // 开始选择时间时同步清除面板和输入框提示，再次确认仍会校验时间是否已选。
+      if (this.isTimePending) {
+        this.validMesage = '';
+      }
     },
     valid(val, isForm) {
       // 时间完整性优先于日期范围校验；只读、禁用组件遵循原有豁免规则。
