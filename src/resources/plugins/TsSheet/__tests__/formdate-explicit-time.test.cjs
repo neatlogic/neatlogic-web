@@ -1,0 +1,296 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const { transformSync } = require('@babel/core');
+const { parse } = require('vue/compiler-sfc');
+const { JSDOM } = require('jsdom');
+const { cloneDeep, isPlainObject } = require('lodash');
+
+// 挂载真实表单、日期面板和时间列表，仅隔离定位、基础外观组件和网络请求。
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { pretendToBeVisual: true });
+global.window = dom.window;
+global.document = dom.window.document;
+global.HTMLElement = dom.window.HTMLElement;
+Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
+global.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+global.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+const Vue = require('vue/dist/vue.common.js');
+Vue.config.productionTip = false;
+Vue.config.devtools = false;
+const errors = [];
+Vue.config.errorHandler = error => errors.push(error);
+const root = path.resolve(__dirname, '../../../../..');
+const src = path.join(root, 'src');
+const ui = path.join(root, 'node_modules/neatlogic-ui/iview');
+const cache = new Map();
+const roots = [];
+const translations = Object.fromEntries(['form', 'page', 'term', 'message'].map(name => [name,
+  JSON.parse(fs.readFileSync(path.join(src, 'resources/assets/languages', name, 'zh.json'), 'utf8'))
+]));
+const $t = (key, params = {}) => {
+  const value = key.split('.').reduce((item, part) => item && item[part], translations);
+  return Object.entries(params).reduce((text, [name, replacement]) => text.replace(`{${name}}`, replacement), typeof value == 'string' ? value : key);
+};
+const $utils = {
+  deepClone: cloneDeep,
+  isEmpty: value => value == null || value === '' || (Array.isArray(value) && value.length === 0) || (isPlainObject(value) && Object.keys(value).length === 0)
+};
+Vue.prototype.$t = $t;
+Vue.prototype.$utils = $utils;
+const drop = {
+  methods: { update() {}, destroy() {} },
+  render(h) { return h('div', this.$slots.default); }
+};
+const input = {
+  props: ['value', 'readonly', 'disabled'],
+  methods: { focus() { this.$el.focus(); }, blur() { this.$el.blur(); } },
+  render(h) { return h('input', { domProps: { value: this.value }, attrs: { readonly: this.readonly, disabled: this.disabled } }); }
+};
+const button = {
+  props: ['disabled'],
+  render(h) { return h('button', { attrs: { disabled: this.disabled }, on: { click: event => this.$emit('click', event) } }, this.$slots.default); }
+};
+const icon = { render(h) { return h('i'); } };
+
+// 使用工程已安装的编译器加载生产源码，日期解析和事件链路不使用替身。
+function load(filename) {
+  filename = [filename, `${filename}.js`, `${filename}.vue`, path.join(filename, 'index.js')].find(file => fs.existsSync(file) && fs.statSync(file).isFile());
+  assert.ok(filename, '模块必须存在');
+  if (cache.has(filename)) return cache.get(filename).exports;
+  const module = { exports: {} };
+  cache.set(filename, module);
+  const source = fs.readFileSync(filename, 'utf8');
+  const descriptor = filename.endsWith('.vue') ? parse({ source, filename }) : null;
+  const code = transformSync(descriptor ? descriptor.script.content : source, {
+    filename, babelrc: false, configFile: false, plugins: ['@babel/plugin-transform-modules-commonjs']
+  }).code;
+  const localRequire = request => {
+    if (request === 'vue') return Vue;
+    if (request === '@/resources/init.js') return { $t };
+    if (request === '@/resources/assets/js/util.js') return $utils;
+    if (request === '@/resources/api/http.js') return {};
+    if (request.startsWith('@')) return load(path.join(src, request.substring(2)));
+    if (request.startsWith('neatlogic-ui/')) return load(path.join(root, 'node_modules', request));
+    if (request.startsWith('.')) {
+      const resolved = path.resolve(path.dirname(filename), request);
+      if (resolved === path.join(ui, 'components/select/dropdown.vue')) return drop;
+      if (resolved === path.join(ui, 'components/input/input.vue')) return input;
+      if (resolved === path.join(ui, 'components/button/button.vue')) return button;
+      if (resolved === path.join(ui, 'components/icon/icon.vue')) return icon;
+      return load(resolved);
+    }
+    return createRequire(filename)(request);
+  };
+  new Function('module', 'exports', 'require', code)(module, module.exports, localRequire);
+  if (descriptor && descriptor.template) Object.assign(module.exports.default, Vue.compile(descriptor.template.content));
+  return module.exports;
+}
+
+const DatePicker = load(path.join(ui, 'components/date-picker/index.js')).default;
+Vue.component('DatePicker', DatePicker);
+Vue.component('TimePicker', load(path.join(ui, 'components/time-picker/index.js')).default);
+const FormDatePicker = load(path.join(src, 'resources/plugins/TsForm/TsFormDatePicker.vue')).default;
+const FormDate = load(path.join(src, 'resources/plugins/TsSheet/form/component/formdate.vue')).default;
+const dateUtils = load(path.join(ui, 'components/date-picker/util.js'));
+$utils.handleInvalidDate = (value, format, styleType) => typeof value === 'string' ? dateUtils.parseDate(value, format.replace(/-/g, styleType || '-').replace(/\|/g, '')) : value;
+$utils.getDateByFormat = (value, format) => dateUtils.formatDate(new Date(value), format);
+
+async function flush() {
+  // 底层选择器在 nextTick 发出 on-change，等待父级值回传及面板重新渲染。
+  for (let i = 0; i < 6; i++) await Vue.nextTick();
+  assert.deepEqual(errors.splice(0), []);
+}
+async function mount(props = {}, sheet = false) {
+  const vm = new Vue({
+    data: () => ({ value: props.value || '', format: props.format || 'yyyy-MM-dd HH:mm', style: props.style || '-', extra: props, okCount: 0, workCalls: 0 }),
+    render(h) {
+      return h(sheet ? FormDate : FormDatePicker, {
+        ref: 'field',
+        props: sheet ? {
+          ...this.extra, value: this.value, mode: 'read',
+          formItem: { uuid: 'date1', config: { format: 'yyyy-MM-dd HH:mm', styleType: this.style, ...(this.extra.config || {}) } }
+        } : { type: 'datetime', requireExplicitTime: true, ...this.extra, format: this.format, value: this.value },
+        on: { [sheet ? 'setValue' : 'change']: value => { this.value = value; }, 'on-ok': () => { this.okCount++; } }
+      });
+    }
+  });
+  vm.$api = { framework: { form: { validFormDate: async() => { vm.workCalls++; return { Status: 'OK', Return: { result: true } }; } } } };
+  Vue.prototype.$api = vm.$api;
+  vm.$mount();
+  document.body.appendChild(vm.$el);
+  roots.push(vm);
+  await flush();
+  vm.field = sheet ? vm.$refs.field.$refs.formitem : vm.$refs.field;
+  vm.picker = () => vm.field.$children[0];
+  return vm;
+}
+async function pickDay(vm, day) {
+  const picker = vm.picker();
+  picker.handleFocus();
+  await flush();
+  const panel = picker.$refs.pickerPanel;
+  panel.currentView = 'date';
+  panel.pickerTable = 'date-table';
+  panel.panelDate = new Date(2026, 11, 1);
+  await flush();
+  const table = panel.$refs.pickerTable;
+  const cell = table.cells.find(item => item.date && item.date.getFullYear() === 2026 && item.date.getMonth() === 11 && item.date.getDate() === day);
+  table.handleClick(cell, { stopPropagation() {} });
+  await flush();
+}
+async function selectTime(vm, part, value) {
+  const panel = vm.picker().$refs.pickerPanel;
+  if (panel.currentView !== 'time') panel.handleToggleTime();
+  await flush();
+  const spinner = panel.$refs.timePicker.$refs.timeSpinner;
+  spinner.handleClick(part, spinner[`${part}List`].find(cell => cell.text === value));
+  await flush();
+}
+async function confirm(vm) {
+  // 通过真实确认按钮触发事件，覆盖面板、选择器及表单包装层的确认链路。
+  const buttons = vm.picker().$refs.pickerPanel.$el.querySelectorAll('button');
+  buttons[buttons.length - 1].click();
+  await flush();
+}
+test.afterEach(async() => {
+  roots.splice(0).forEach(vm => { vm.$destroy(); vm.$el.remove(); });
+  await flush();
+});
+test.after(() => dom.window.close());
+
+for (const [style, date] of [['-', '2026-12-02'], ['/', '2026/12/02'], ['|', '20261202']]) {
+  test(`${style} 样式：日期单独值、确认拦截、显式午夜、更换日期、表单提交`, async() => {
+    const vm = await mount({ style, config: { validType: ['workdate'] } }, true);
+    await pickDay(vm, 2);
+    assert.equal(vm.value, date);
+    assert.equal(vm.$el.querySelector('input').value, date);
+    assert.equal(vm.field.validMesage, '');
+    await confirm(vm);
+    assert.equal(vm.field.validMesage, '请选择时间');
+    assert.equal(vm.picker().visible, true);
+    assert.equal(vm.picker().opened, true);
+    assert.ok((await vm.$refs.field.validData({ channelUuid: 'channel' })).length);
+    assert.equal(vm.workCalls, 0);
+    vm.picker().$refs.pickerPanel.handleToggleTime();
+    await flush();
+    await confirm(vm);
+    assert.equal(vm.picker().visible, true);
+    await selectTime(vm, 'minutes', 0);
+    assert.equal(vm.value, `${date} 00:00`);
+    assert.equal(vm.field.valid(), true);
+    await confirm(vm);
+    assert.equal(vm.picker().visible, false);
+    assert.deepEqual(await vm.$refs.field.validData({ channelUuid: 'channel' }), []);
+    assert.equal(vm.workCalls, 1);
+    await pickDay(vm, 3);
+    assert.equal(vm.value, date.replace(/02$/, '03'));
+    assert.equal(vm.field.valid(), false);
+    await selectTime(vm, 'hours', 9);
+    await selectTime(vm, 'minutes', 30);
+    assert.equal(vm.value, `${date.replace(/02$/, '03')} 09:30`);
+    // 重新点击同一天不能把已主动选择的时间静默变为 00:00。
+    await pickDay(vm, 3);
+    assert.equal(vm.value, `${date.replace(/02$/, '03')} 09:30`);
+    await pickDay(vm, 4);
+    await selectTime(vm, 'minutes', 15);
+    assert.equal(vm.value, `${date.replace(/02$/, '04')} 00:15`);
+  });
+  test(`${style} 样式：完整回填、日期单独值回填及清空重开`, async() => {
+    const vm = await mount({ format: `yyyy${style}MM${style}dd HH:mm`, value: `${date} 00:00` });
+    assert.equal(vm.field.valid(), true);
+    assert.equal(vm.$el.querySelector('input').value, `${date} 00:00`);
+    vm.value = date;
+    await flush();
+    assert.equal(vm.field.valid(), false);
+    vm.picker().handleFocus();
+    await flush();
+    vm.picker().handleClose();
+    await flush();
+    vm.picker().handleFocus();
+    await flush();
+    await confirm(vm);
+    assert.equal(vm.field.validMesage, '请选择时间');
+    assert.equal(vm.okCount, 0);
+    vm.picker().handleClear();
+    await flush();
+    assert.equal(vm.value, null);
+    assert.equal(vm.field.valid(), true);
+    assert.equal(vm.field.validMesage, '');
+    await pickDay(vm, 2);
+    assert.equal(vm.value, date);
+    assert.equal(vm.field.valid(), false);
+    vm.value = `${date} 18:40`;
+    await flush();
+    assert.equal(vm.field.valid(), true);
+    assert.equal(vm.$el.querySelector('input').value, `${date} 18:40`);
+  });
+}
+
+test('三种样式切换保留日期及时间选择状态', async() => {
+  const vm = await mount({}, true);
+  await pickDay(vm, 2);
+  for (const [style, date] of [['/', '2026/12/02'], ['|', '20261202'], ['-', '2026-12-02']]) {
+    vm.style = style;
+    await flush();
+    assert.equal(vm.value, date);
+    assert.equal(vm.$el.querySelector('input').value, date);
+    assert.equal(vm.field.valid(), false);
+  }
+  await selectTime(vm, 'hours', 8);
+  for (const [style, date] of [['/', '2026/12/02'], ['|', '20261202'], ['-', '2026-12-02']]) {
+    vm.style = style;
+    await flush();
+    assert.equal(vm.value, `${date} 08:00`);
+    assert.equal(vm.field.valid(), true);
+  }
+});
+
+test('非必填空值、必填、只读禁用和默认关闭的公共组件保持兼容', async() => {
+  const empty = await mount();
+  assert.equal(empty.field.valid(), true);
+  const required = await mount({ validateList: ['required'] });
+  assert.equal(required.field.valid(), false);
+  for (const prop of ['readonly', 'disabled']) {
+    const vm = await mount({ [prop]: true, value: '2026-12-02' });
+    assert.equal(vm.field.valid(), true);
+  }
+  const normal = await mount({ requireExplicitTime: false });
+  await pickDay(normal, 2);
+  assert.equal(normal.value, '2026-12-02 00:00');
+  await confirm(normal);
+  assert.equal(normal.okCount, 1);
+  for (const [type, format] of [['date', 'yyyy-MM-dd'], ['month', 'yyyy-MM'], ['year', 'yyyy']]) {
+    const vm = await mount({ type, format });
+    assert.equal(vm.field.isExplicitTimeRequired, false);
+    assert.equal(vm.field.valid(), true);
+  }
+});
+
+test('时间缺失优先于范围规则，时间补全后继续校验', async() => {
+  let comparisons = 0;
+  const vm = await mount({ validateList: [{ validator: () => { comparisons++; return false; }, message: '超出日期范围' }] });
+  await pickDay(vm, 2);
+  assert.equal(comparisons, 0);
+  assert.equal(vm.field.valid(), false);
+  assert.equal(vm.field.validMesage, '请选择时间');
+  assert.equal(comparisons, 0);
+  await selectTime(vm, 'hours', 9);
+  assert.ok(comparisons > 0);
+  assert.equal(vm.field.valid(), false);
+  assert.equal(vm.field.validMesage, '超出日期范围');
+});
+
+test('完整默认时间及时间戳回填不要求重新选择，日期默认值需要补选时间', async() => {
+  // 使用表单已有 others 默认值及真实午夜时间戳，验证初始化不会被当作用户选日期。
+  const complete = await mount({ value: 'others_2026-12-02 00:00' }, true);
+  assert.equal(complete.value, '2026-12-02 00:00');
+  assert.equal(complete.field.valid(), true);
+  const partial = await mount({ value: 'others_2026-12-02' }, true);
+  assert.equal(partial.value, '2026-12-02');
+  assert.equal(partial.field.valid(), false);
+  const timestamp = await mount({ value: new Date(2026, 11, 2).getTime() });
+  assert.equal(timestamp.$el.querySelector('input').value, '2026-12-02 00:00');
+  assert.equal(timestamp.field.valid(), true);
+});

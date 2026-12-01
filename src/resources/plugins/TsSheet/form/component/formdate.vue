@@ -1,4 +1,5 @@
 <template>
+  <!-- 年月日时分格式的三种样式均要求主动选择时间，纯日期格式不启用。 -->
   <TsFormDatePicker
     ref="formitem"
     :value="actualValue"
@@ -6,6 +7,7 @@
     :disabled="disabled"
     :type="getType"
     :format="getFormat"
+    :requireExplicitTime="config.format === 'yyyy-MM-dd HH:mm'"
     :validateList="getValidateList"
     :time-picker-options="timePickerOptions"
     :options="option"
@@ -57,6 +59,10 @@ export default {
       let isVaild = true;
       if (!this.$refs.formitem.valid()) {
         errorList.push({uuid: this.formItem.uuid, error: this.$refs.formitem.validMesage});
+      }
+      // 日期单独值不能进行工作时间校验，避免接口覆盖“请选择时间”的提示。
+      if (this.$refs.formitem.isTimePending) {
+        return errorList;
       }
       if (this.formItem.config.validType && this.formItem.config.validType.indexOf('workdate') >= 0 && this.actualValue) {
         //校验工作时间
