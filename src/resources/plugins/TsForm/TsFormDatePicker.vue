@@ -9,14 +9,17 @@
       :class="borderClass"
       :style="getStyle"
     >
-      <DatePicker
+      <!-- 显式选择时间时使用确认前校验，其他日期控件继续使用原选择器。 -->
+      <component
+        :is="isExplicitTimeRequired ? 'ExplicitTimeDatePicker' : 'DatePicker'"
         v-if="type != 'time' && type != 'timerange'"
         v-model="currentValue"
+        v-bind="isExplicitTimeRequired ? {beforeConfirm: beforeTimeConfirm, timeRequiredMessage: isTimePending ? validMesage : '', onTimePanelOpen: clearTimeRequiredMessage} : {}"
         style="width:100%"
         :placement="placement"
         :class="getClass"
         :type="type"
-        :format="getFormat"
+        :format="getPickerFormat"
         :readonly="readonly"
         :disabled="disabled"
         :size="size"
@@ -36,7 +39,7 @@
         @on-clickoutside="onClickoutside"
       >
         <slot></slot>
-      </DatePicker>
+      </component>
       <TimePicker
         v-else
         v-model="currentValue"
@@ -80,12 +83,71 @@
   </div>
 </template>
 <script>
+// 局部继承原日期选择器，补充确认前校验与面板内提示，不修改全局组件。
+import Vue from 'vue';
+import DatePicker from 'neatlogic-ui/iview/components/date-picker';
+import { parseDate } from 'neatlogic-ui/iview/components/date-picker/util';
 import formMixins from '@/resources/mixins/formMixins.js';
 import formScrollMixins from '@/resources/mixins/formScrollMixins.js';
+
+const CalendarPicker = Vue.extend(DatePicker);
+// 复用原面板的渲染和事件，在其内容下方显示提示，避免被 transfer 弹层遮住。
+const DatePanel = Vue.extend(CalendarPicker.options.components.DatePickerPanel);
 
 export default {
   name: 'TsFormDatePicker',
   tagComponent: 'TsForm',
+  components: {
+    ExplicitTimeDatePicker: {
+      components: {
+        DatePickerPanel: {
+          extends: DatePanel,
+          props: { timeRequiredMessage: String, onTimePanelOpen: Function },
+          methods: {
+            handleToggleTime() {
+              // 点击“选择时间”时清除提示，切换面板本身不代表已经选择了时间。
+              DatePanel.options.methods.handleToggleTime.call(this);
+              if (this.currentView === 'time' && this.onTimePanelOpen) {
+                this.onTimePanelOpen();
+              }
+            }
+          },
+          render(h) {
+            // clearfix 包住原面板的浮动内容，提示使用 base.md 中已有的通用样式。
+            return h('div', [
+              h('div', { class: 'clearfix' }, [DatePanel.options.render.call(this, h)]),
+              this.timeRequiredMessage ? h('div', { class: 'text-error tips pl-sm pr-sm pb-sm', attrs: { role: 'alert' } }, this.timeRequiredMessage) : null
+            ]);
+          }
+        }
+      },
+      extends: CalendarPicker,
+      props: { beforeConfirm: Function, timeRequiredMessage: String, onTimePanelOpen: Function },
+      methods: {
+        onPickSuccess() {
+          // on-ok 在关闭后触发，因此必须在原确认方法之前拦截未选时间的值。
+          if (this.beforeConfirm && !this.beforeConfirm()) {
+            return;
+          }
+          CalendarPicker.options.methods.onPickSuccess.call(this);
+        }
+      },
+      computed: {
+        ownPickerProps() {
+          // 保留禁用日期等原面板配置，传递时间校验提示及打开时间面板的回调。
+          return { ...CalendarPicker.options.computed.ownPickerProps.call(this), timeRequiredMessage: this.timeRequiredMessage, onTimePanelOpen: this.onTimePanelOpen };
+        }
+      },
+      watch: {
+        timeRequiredMessage() {
+          // 提示出现或消失会改变面板高度，重新定位以兼容向上展开和窗口边界。
+          if (this.visible) {
+            this.$nextTick(this.updatePopper);
+          }
+        }
+      }
+    }
+  },
   mixins: [formMixins, formScrollMixins],
   model: {
     prop: 'value',
@@ -95,6 +157,10 @@ export default {
     type: String, // text textarea  number   select   dynamicSelect  radio  checkbox  date time  timerange
     name: String,
     format: String, //yyyy-MM-dd HH:mm
+    requireExplicitTime: { // 表单日期时间组件按需开启，其他调用方保持原行为。
+      type: Boolean,
+      default: false
+    },
     multiple: {
       //默认为false  是否可以选择多个日期
       type: Boolean,
@@ -173,6 +239,8 @@ export default {
       validMesage: _this.errorMessage || '',
       currentValidList: _this.filterValid(_this.validateList) || [],
       currentValue: value.value,
+      // 完整回填值（包括午夜）有效，日期单独值必须由用户补选时间。
+      explicitTimeSelected: this.hasExplicitTime(this.value),
       readonlyTitle: null,
       currentValidMesage: '',
       isValidPass: true
@@ -183,13 +251,50 @@ export default {
   },
   beforeDestroy() {},
   methods: {
+    hasExplicitTime(value) {
+      // 判断外部值是否包含时间；用户选择产生的 Date 由事件来源单独记录状态。
+      return value instanceof Date || typeof value == 'number' || (typeof value == 'string' && / \d{2}:\d{2}$/.test(value));
+    },
+    getExplicitDate(value) {
+      // 按现有格式解析，避免 yyyyMMdd 被原生 Date 当作无效日期或时间戳。
+      if (!value && value !== 0) {
+        return null;
+      }
+      if (value instanceof Date || typeof value == 'number') {
+        return new Date(value);
+      }
+      const format = this.hasExplicitTime(value) ? this.getFormat : this.getFormat.split(' ')[0];
+      return parseDate(value, format);
+    },
+    beforeTimeConfirm() {
+      // 只拦截时间未补全的确认，其他日期校验仍沿用原有触发时机。
+      return !this.isTimePending || this.valid();
+    },
+    clearTimeRequiredMessage() {
+      // 开始选择时间时同步清除面板和输入框提示，再次确认仍会校验时间是否已选。
+      if (this.isTimePending) {
+        this.validMesage = '';
+      }
+    },
+    valid(val, isForm) {
+      // 时间完整性优先于日期范围校验；只读、禁用组件遵循原有豁免规则。
+      if (this.isTimePending && !this.readonly && !this.disabled) {
+        this.validMesage = this.$t('form.placeholder.pleaseselect', {target: this.$t('page.time')});
+        this.isValidPass = false;
+        return false;
+      }
+      return formMixins.methods.valid.call(this, val, isForm);
+    },
     getCurrentValue: function() {
       let _this = this;
       let format = formatSeting(_this.type, _this.format);
       let valueType = this.valueType;
       let value = null;
       let multiple = _this.multiple;
-      if (typeof _this.value == 'number') {
+      // 可编辑的显式时间模式保留 Date，切换三种样式时无需重新解析旧样式字符串。
+      if (this.isExplicitTimeRequired && !this.readonly) {
+        value = this.getExplicitDate(this.value);
+      } else if (typeof _this.value == 'number') {
         value = _this.changeDateFormat(new Date(_this.value), format, true, valueType);
       } else if (_this.value instanceof Array) {
         let arry = [];
@@ -211,8 +316,27 @@ export default {
       }
       return {value: value, multiple: multiple};
     },
-    onChangeValue() {
+    onChangeValue(value, source) {
       let _this = this;
+      // 底层通过 date/time 区分选择来源，点击已有的 00 也属于主动选择时间。
+      if (this.isExplicitTimeRequired) {
+        if (source == 'time') {
+          this.explicitTimeSelected = true;
+        } else if (source == 'date' && this.currentValue) {
+          const previousDate = this.getExplicitDate(this.value);
+          if (!previousDate || previousDate.toDateString() != this.currentValue.toDateString()) {
+            this.explicitTimeSelected = false;
+            const date = new Date(this.currentValue);
+            date.setHours(0, 0, 0, 0);
+            this.currentValue = date;
+          } else if (this.explicitTimeSelected) {
+            // 同一天的日历点击也会被底层归零，仅更换日期时才清除已选时间。
+            this.currentValue = previousDate;
+          }
+        }
+        this.validMesage = '';
+        this.isValidPass = true;
+      }
       let time = _this.getFormatValue();
 
       let isSame = (_this.value == time);
@@ -225,6 +349,10 @@ export default {
 
       if (!isSame) {
         typeof _this.onChange == 'function' && _this.onChange(time);
+        // 选择日期时暂不显示错误或比较完整时间，确认和表单提交时再提示补选。
+        if (this.isTimePending) {
+          return;
+        }
         this.myValid(time);
         if (_this.currentValidList.length > 0) {
           _this.valid(time);
@@ -237,6 +365,10 @@ export default {
     getFormatValue() {
       let _this = this;
       let format = formatSeting(_this.type, _this.format);
+      // 日期单独值只输出当前样式的日期部分，保留竖线样式的紧凑格式约定。
+      if (this.isExplicitTimeRequired && !this.explicitTimeSelected) {
+        format = format.split(' ')[0];
+      }
       if (_this.currentValue instanceof Date) {
         return _this.changeDateFormat(_this.currentValue, format, false, _this.valueType);
       } else if (_this.currentValue instanceof Array) {
@@ -259,10 +391,20 @@ export default {
       this.$emit('on-ok');
     },
     onClickoutside() {
+      // 离开组件关闭面板时校验未补全的时间；面板内部切换不触发此事件。
+      if (this.isTimePending) {
+        this.valid();
+      }
       //点击外部关闭下拉菜单时触发
       this.$emit('on-clickoutside');
     },
     onClear() {
+      // 清空后下一次选择日期必须重新选择时间，并移除上次校验提示。
+      if (this.isExplicitTimeRequired) {
+        this.explicitTimeSelected = false;
+        this.validMesage = '';
+        this.isValidPass = true;
+      }
       this.$emit('change-label', null);
       this.$emit('on-clear');
     },
@@ -398,6 +540,17 @@ export default {
     }
   },
   computed: {
+    isExplicitTimeRequired() {
+      // 仅支持本次表单的单值时分格式，默认关闭且不影响范围、多选及纯日期。
+      return this.requireExplicitTime && this.type == 'datetime' && !this.multiple && ['yyyy-MM-dd HH:mm', 'yyyy/MM/dd HH:mm', 'yyyyMMdd HH:mm'].includes(this.getFormat);
+    },
+    isTimePending() {
+      return this.isExplicitTimeRequired && !!this.currentValue && !this.explicitTimeSelected;
+    },
+    getPickerFormat() {
+      // 保持 datetime 面板，仅在时间尚未选择时隐藏输入框中的时分部分。
+      return this.isExplicitTimeRequired && !this.explicitTimeSelected ? this.getFormat.split(' ')[0] : this.getFormat;
+    },
     getFormat: function() {
       let _this = this;
       return formatSeting(_this.type, _this.format, true);
@@ -514,6 +667,10 @@ export default {
           this.$emit('change-label', this.currentValue);
         }
       } else if (newValue != this.getFormatValue()) {
+        // 外部回填完整值时恢复时间状态；自身日期单独值回传时不误认为已选时间。
+        if (this.isExplicitTimeRequired) {
+          this.explicitTimeSelected = this.hasExplicitTime(newValue);
+        }
         let value = this.getCurrentValue();
         this.currentValue = value.value;
         this.currentMultiple = value.multiple;
@@ -523,7 +680,19 @@ export default {
       }
     },
     format(newValue, oldValue) {
+      // 切换三种样式时同步表单值，并保留是否已选择时间的状态。
+      if (this.isExplicitTimeRequired) {
+        this.onChangeValue();
+        return;
+      }
       this.$emit('change', this.getFormatValue());
+    },
+    isExplicitTimeRequired() {
+      // 切换显示格式时重新按外部值初始化，不能把纯日期升级为已选时间。
+      this.explicitTimeSelected = this.hasExplicitTime(this.value);
+      this.currentValue = this.getCurrentValue().value;
+      this.validMesage = '';
+      this.isValidPass = true;
     },
     readonly(newValue, oldValue) { //在只读模式切换的时候，因为iview的值可能为日期格式，导致只读模式的数据显示不正确，因此在切换模式的时候需要跟新一下currentValue的值
       if (newValue != oldValue) {

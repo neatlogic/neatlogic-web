@@ -35,6 +35,7 @@ TsFormDatePicker 日期时间选择器
 | value         | String / Number / Array | -         | 是  | 绑定值（支持时间戳）                                                                    |
 | type          | String                  | -         | 是  | date / datetime / daterange / datetimerange / year / month / time / timerange |
 | format        | String                  | 自动生成  | 否  | 显示格式，如 yyyy-MM-dd HH:mm:ss                                                    |
+| requireExplicitTime | Boolean           | false     | 否  | 单值 datetime 的时分格式要求主动选择时间，支持横线、斜杠及紧凑样式；仅选日期时输出日期部分，确认和 valid() 校验要求补选时间，更换日期后需重选 |
 | valueType     | String                  | normal    | 否  | normal / timestamp / format                                                   |
 | multiple      | Boolean                 | false     | 否  | 是否支持多选                                                                        |
 | clearable     | Boolean                 | true      | 否  | 是否可清空                                                                         |
