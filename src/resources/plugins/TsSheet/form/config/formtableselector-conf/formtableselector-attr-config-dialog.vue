@@ -176,7 +176,7 @@
                   </Col>
                 </Row>
               </div>
-             
+
             </TsFormItem>
             <TsFormItem v-if="propertyLocal.config.dataSource === 'matrix' && propertyLocal.config.matrixUuid && mappingDataList.length > 0" :label="$t('page.fieldmapping')">
               <div class="bg-block padding-md radius-md">
@@ -461,6 +461,9 @@
         </TsForm>
       </div>
       <div v-else>
+        <TsFormItem :label="$t('page.englishname')">
+          <Input :value="propertyLocal.key" readonly :clearable="false"></Input>
+        </TsFormItem>
         <TsFormItem :label="$t('dialog.title.createtarget',{'target':$t('page.hyperlink')})">
           <TsFormSwitch
             v-model="isActive"
@@ -532,11 +535,11 @@ export default {
       matrixDynamicUrl: '/api/rest/matrix/search',
       selectMatrixConfig: null,
       reaction: {
-        mask: {}, 
-        hide: {}, 
-        display: {}, 
-        readonly: {}, 
-        disable: {}, 
+        mask: {},
+        hide: {},
+        display: {},
+        readonly: {},
+        disable: {},
         required: {},
         clearValue: {},
         setvalue: {},
@@ -730,7 +733,7 @@ export default {
                   this.$set(this.reactionError, arrKey[1], true);
                 }
               }
-            } 
+            }
           } else if (key === 'assignmentValue') {
             let formitem = null;
             if (this.$refs[key] instanceof Array) {
@@ -821,7 +824,7 @@ export default {
             } else {
               this.$set(item, 'errorMessage', '');
             }
-          } 
+          }
         });
       }
       return isValid;
@@ -885,7 +888,7 @@ export default {
       // 统一赋值
       this.$set(this.propertyLocal, 'reaction', reaction);
       this.$set(this.propertyLocal, 'value', null);
-      
+
       this.isReady = false;
       this.$nextTick(() => {
         this.isReady = true;
@@ -1006,7 +1009,7 @@ export default {
             type = 'month';
           } else if (format.indexOf('yyyy') > 0) {
             type = 'year';
-          } 
+          }
         }
         return type;
       };
