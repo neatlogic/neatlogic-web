@@ -7,10 +7,10 @@
       :showTotal="false"
       :theadList="theadList"
       :tbodyList="tbodyList"
-      height="auto"
+      :height="height"
     >
       <template slot="alertLevel" slot-scope="{row}">
-        <div class="level-width" :class="getLevelClass(row.alertLevel)">{{ row.alertLevel }}</div>
+        <div class="level-width" :class="getLevelClass(row.alertLevel)">{{ row.alertLevel && row.alertLevel.toUpperCase() }}</div>
       </template>
       <template slot="alertObject" slot-scope="{row}">
         <div v-if="typeof row.alertObject == 'string'" class="warnobj-width overflow" :title="row.alertObject">{{ row.alertObject }}</div>
@@ -50,6 +50,11 @@ export default {
   filters: {
   },
   props: {
+    // 限制明细表体高度时，超出的告警可在表内滚动。
+    height: {
+      type: [String, Number],
+      default: 'auto'
+    },
     inspectResultList: {
       type: Array,
       default: function() {

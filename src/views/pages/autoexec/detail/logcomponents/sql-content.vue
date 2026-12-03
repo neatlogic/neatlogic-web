@@ -33,7 +33,6 @@
 </template>
 <script>
 import download from '@/resources/directives/download.js';
-import NodeLog from '../logcomponents/node-log.vue';
 export default {
   name: '',
   components: {
@@ -42,12 +41,17 @@ export default {
   },
   directives: { download },
   filters: {},
-  extends: NodeLog,
   props: {
+    jobData: Object,
+    phaseData: Object,
+    nodeData: Object,
+    mode: {type: String, default: 'page'},
+    isHasExtraInfo: Boolean
   },
   data() {
     return {
       content: '',
+      isDownloading: false,
       encodeList: [], //编码列表
       encoding: 'UTF-8'
     };
@@ -57,6 +61,7 @@ export default {
   beforeMount() {},
   mounted() {
     this.getJobEncodeList();
+    this.getContent();
   },
   beforeUpdate() {},
   updated() {},
@@ -66,6 +71,10 @@ export default {
   },
   destroyed() {},
   methods: {
+    // SQL 源文件按编辑器正文复制。
+    onCopy() {
+      this.$utils.copyText(null, this.content);
+    },
     getContent() {
       const param = {
         jobPhaseId: this.phaseData.id,
@@ -82,9 +91,6 @@ export default {
               this.content += (c.content + '\n');
             });
           }
-        })
-        .finally(() => {
-          this.isLoading = false;
         });
     },
     getJobEncodeList() {
@@ -156,3 +162,9 @@ export default {
   }
 };
 </script>
+<style lang="less" scoped>
+.node-code {
+  position: relative;
+  height: calc(100vh - var(--height));
+}
+</style>

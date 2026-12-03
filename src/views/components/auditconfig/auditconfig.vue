@@ -20,7 +20,20 @@
         {{ help }}
       </div>
       <div class="mt-nm text-right">
-        <Button type="primary" size="small" @click="saveAuditConfig()">{{ $t('page.save') }}</Button>
+        <Button
+          v-if="loadFailed"
+          type="text"
+          :loading="loading"
+          @click="getAuditConfig()"
+        >{{ $t('page.retry') }}</Button>
+        <Button
+          v-else
+          type="primary"
+          size="small"
+          :loading="saving"
+          :disabled="loading"
+          @click="saveAuditConfig()"
+        >{{ $t('page.save') }}</Button>
       </div>
     </div>
   </Poptip>
@@ -33,6 +46,7 @@ export default {
   },
   props: {
     help: { type: String },
+    allowClear: Boolean,
     auditName: { type: String },
     buttonName: {
       type: String,
@@ -51,11 +65,14 @@ export default {
     return {
       isSettingVisible: false,
       auditConfig: null,
+      loading: false,
+      saving: false,
+      loadFailed: false,
       timeSelectConfig: {
         //时间选择器的数据
         border: 'border',
         placement: 'bottom-start',
-        clearable: false,
+        clearable: this.allowClear,
         isCustomDay: true,
         transfer: true,
         width: '100%',
@@ -79,24 +96,35 @@ export default {
   beforeDestroy() {},
   destroyed() {},
   methods: {
-    getAuditConfig() {
-      this.$api.framework.auditconfig.getAuditConfig(this.auditName.toUpperCase()).then(res => {
-        if (res.Return) {
-          this.auditConfig = res.Return.config;
-        }
-      });
+    // 配置加载完成后才允许保存，防止初始空值覆盖已有保留期限。
+    async getAuditConfig() {
+      if (this.loading) return;
+      this.loading = true;
+      try {
+        const res = await this.$api.framework.auditconfig.getAuditConfig(this.auditName.toUpperCase());
+        this.loadFailed = res.Status !== 'OK';
+        if (!this.loadFailed) this.auditConfig = res.Return?.config ?? null;
+      } catch (error) {
+        this.loadFailed = true;
+      } finally {
+        this.loading = false;
+      }
     },
-    saveAuditConfig() {
-      this.$api.framework.auditconfig
-        .saveApiConfig({ name: this.auditName.toUpperCase(), config: this.auditConfig })
-        .then(res => {
-          if (res.Status == 'OK') {
-            this.$Message.success(this.$t('message.savesuccess'));
-          }
-        })
-        .finally(() => {
-          this.isSettingVisible = false;
+    // 保存期间避免重复提交，失败时保留当前设置以便重试。
+    async saveAuditConfig() {
+      if (this.loading || this.saving || this.loadFailed) return;
+      this.saving = true;
+      try {
+        const res = await this.$api.framework.auditconfig.saveApiConfig({
+          name: this.auditName.toUpperCase(), config: this.auditConfig
         });
+        if (res.Status === 'OK') {
+          this.$Message.success(this.$t('message.savesuccess'));
+          this.isSettingVisible = false;
+        }
+      } finally {
+        this.saving = false;
+      }
     }
   },
   filter: {},

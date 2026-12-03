@@ -160,7 +160,7 @@
     </TsFormItem>
     <!-- 默认值 -->
     <TsFormItem :label="$t('page.defaultvalue')" labelPosition="top">
-      <div class="bg-op padding-sm radius-sm">
+      <div class="padding-sm radius-sm" :class="validClass('defaultValue')">
         <div>{{ $t('page.custom') }}</div>
         <!-- 自定义组件 -->
         <div class="pt-sm">
@@ -185,6 +185,7 @@
                 value-type="format"
                 :type="getType"
                 :format="getFormat"
+                :requireExplicitTime="config.format === 'yyyy-MM-dd HH:mm'"
                 transfer
                 :disabled="disabled"
                 @on-change="changeDefaultValue()"

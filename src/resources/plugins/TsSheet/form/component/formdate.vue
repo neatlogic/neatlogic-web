@@ -6,6 +6,7 @@
     :disabled="disabled"
     :type="getType"
     :format="getFormat"
+    :requireExplicitTime="config.format === 'yyyy-MM-dd HH:mm'"
     :validateList="getValidateList"
     :time-picker-options="timePickerOptions"
     :options="option"
@@ -18,6 +19,7 @@
   ></TsFormDatePicker>
 </template>
 <script>
+// 年月日时分的三种样式均要求主动选择时间；注释放在脚本区，避免 LF 构建时路径注入破坏模板首行注释。
 import base from './base.vue';
 import validmixin from './common/validate-mixin.js';
 import TsFormDatePicker from '@/resources/plugins/TsForm/TsFormDatePicker';
@@ -58,6 +60,10 @@ export default {
       if (!this.$refs.formitem.valid()) {
         errorList.push({uuid: this.formItem.uuid, error: this.$refs.formitem.validMesage});
       }
+      // 日期单独值不能进行工作时间校验，避免接口覆盖“请选择时间”的提示。
+      if (this.$refs.formitem.isTimePending) {
+        return errorList;
+      }
       if (this.formItem.config.validType && this.formItem.config.validType.indexOf('workdate') >= 0 && this.actualValue) {
         //校验工作时间
         isVaild = await this.validWorkDate(validConifg);
@@ -89,6 +95,11 @@ export default {
     },
     validConfig() {
       const errorList = this.validDataForAllItem();
+      // 保存表单时校验指定日期默认值的时间，允许空值并保留完整值及相对日期表达式。
+      const defaultValue = typeof this.config.defaultValue === 'string' ? this.config.defaultValue.split('_') : [];
+      if (this.config.format === 'yyyy-MM-dd HH:mm' && defaultValue[0] === 'others' && defaultValue[1] && !this.$refs.formitem.hasExplicitTime(defaultValue[1])) {
+        errorList.push({ field: 'defaultValue', error: this.$t('form.placeholder.pleaseselect', {target: this.$t('page.time')}) });
+      }
       if (!this.$utils.isEmpty(this.config.validType) && !this.$utils.isEmpty(this.config.validValueList)) {
         for (let i = 0; i < this.config.validValueList.length; i++) {
           if (!this.config.validValueList[i].text || this.$utils.isEmpty(this.config.validValueList[i].value) || !this.config.validValueList[i].filter) {

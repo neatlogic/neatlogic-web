@@ -123,6 +123,14 @@
 <script>
 import nodeDetail from './processdetail';
 import { mapGetters, mapMutations } from 'vuex';
+
+// 保留现有安全整数类型，较长的工单和步骤标识按原字符串传给接口。
+function readRouteId(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : value;
+}
+
 export default {
   name: '',
   provide() { //有些表单可能需要这些参数，表单里面会接收这些参数
@@ -172,9 +180,10 @@ export default {
   beforeCreate() {},
   created() {},
   beforeMount() {},
+  // 从来源链接打开工单时，按路由给定的工单和步骤读取详情。
   async mounted() {
-    this.$route.query.processTaskId && (this.processTaskId = parseInt(this.$route.query.processTaskId));
-    this.$route.query.processTaskStepId && (this.processTaskStepId = parseInt(this.$route.query.processTaskStepId));
+    this.processTaskId = readRouteId(this.$route.query.processTaskId);
+    this.processTaskStepId = readRouteId(this.$route.query.processTaskStepId);
     if (this.processTaskStepId && parseInt(this.$route.query.autoStart) == 1) {
       let param = {
         processTaskId: this.processTaskId,
