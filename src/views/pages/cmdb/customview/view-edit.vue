@@ -39,7 +39,7 @@
         </div>
       </template>
       <template v-slot:sider>
-        <div class="padding">
+        <div class="model-sidebar padding">
           <div class="mb-md">
             <TsFormInput
               border="bottom"
@@ -48,7 +48,7 @@
               @on-change="searchCi"
             ></TsFormInput>
           </div>
-          <div style="height: calc(100vh - 176px); overflow-y: auto">
+          <div class="tsscroll-container">
             <div v-for="(ciType, index) in filterCiTypeList" :key="index">
               <div v-if="ciType.ciList && ciType.ciList.length > 0">
                 <div class="mb-xs">
@@ -1019,6 +1019,13 @@ export default {
 </script>
 <style lang="less" scoped>
 @import './vieweditor/topo.less';
+.model-sidebar {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
 .logo {
   cursor: pointer;
   width: 40px;
