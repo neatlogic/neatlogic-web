@@ -80,7 +80,8 @@ export default {
     return {
       isResetDialogShow: false,
       runnerData: null,
-      nodeData: {},
+      // 预先声明字段，让 Runner 的轮询结果驱动节点日志状态更新。
+      nodeData: {id: null, status: null, warnCount: 0},
       isRefireDialogShow: false,
       isIgnorePhseeDialogShow: false,
       phaseEndingStatusList: ['completed', 'aborted', 'ignored', 'failed']

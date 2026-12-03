@@ -1,49 +1,29 @@
 <template>
-  <div class="node-code bg-dark-grey padding radius-lg" :style="{ '--height': offsetHeight }">
-    <div
-      ref="codemirror"
-      class="codeContain"
-      @scroll="handleLogScroll"
-      @mousewheel="onMousewheel"
-      @mouseup="handleLogSelection"
-    >
-      <div v-if="isLoading" class="isLoading text-op tips">
-        <Icon type="ios-loading" size="18" class="loading"></Icon>
-        {{ $t('page.loading') }}
-      </div>
-      <div id="divLog" ref="codeContent">
-        <div
-          v-for="(log, index) in logContentList"
-          :id="'content' + index"
-          :key="index"
-          :class="log.anchor && ('content_'+ log.anchor).replace(/[-\.\/]+?/gi, '_')"
-          class="content-grid"
-        >
-          <div class="text-grey">{{ log.time }}</div>
-          <div
-            v-dompurify-html="log.content"
-            class="content"
-            :class="getContentClass(log.type)"
-          ></div>
-        </div>
-        <Waitinput
-          v-if="nodeData && nodeData.status == 'waitInput' && logData && logData.interact"
-          :jobData="jobData"
-          :phaseData="phaseData"
-          :nodeData="nodeData"
-          :interactData="logData.interact"
-          @action="afterInteract"
-        ></Waitinput>
-      </div>
-    </div>
-    <LogAiSelection ref="logAiSelection" :logContext="buildLogAiContext()"></LogAiSelection>
-    <div class="btn-div action-group bg-dark-grey">
-      <span
-        :class="isAutoScroll ? 'tsfont-unlock' : 'tsfont-lock'"
-        class="action-item"
-        @click="isAutoScroll = !isAutoScroll"
-      >{{ isAutoScroll ? $t('page.automaticscrolling') : $t('page.lockscreen') }}</span>
-      <span class="action-item tsfont-copy" @click="onCopy">{{ $t('page.copy') }}</span>
+  <LogViewer
+    ref="viewer"
+    :encoding="encoding"
+    class="job-log"
+    :style="{ '--height': offsetHeight }"
+    :loadLog="readLog"
+    :pending="pending"
+    :refreshInterval="refreshInterval"
+    :terminalReads="terminalReads"
+    :locationId="locationId"
+    htmlContent
+    @selection="handleLogSelection"
+    @scroll="hideLogSelectionToolbar"
+  >
+    <template v-slot:tail="{ data }">
+      <Waitinput
+        v-if="nodeData && nodeData.status == 'waitInput' && data && data.interact"
+        :jobData="jobData"
+        :phaseData="phaseData"
+        :nodeData="nodeData"
+        :interactData="data.interact"
+        @action="afterInteract"
+      ></Waitinput>
+    </template>
+    <template v-slot:tools>
       <span
         v-if="!isDownloading"
         v-download="downloadConfig"
@@ -65,23 +45,25 @@
           </template>
         </Dropdown>
       </span>
-    </div>
-    <div class="desc-div">
-      <span>{{ descText }}</span>
-    </div>
-  </div>
+    </template>
+    <template v-slot:status="{ complete }">
+      <div class="desc-div">{{ complete ? completedText : $t('page.loading') }}</div>
+    </template>
+    <LogAiSelection ref="logAiSelection" :logContext="buildLogAiContext()"></LogAiSelection>
+  </LogViewer>
 </template>
 <script>
 import download from '@/resources/directives/download.js';
+import LogViewer from './log-viewer.vue';
 
+// 作业入口负责作业请求、下载、等待输入及选区上下文。
 export default {
-  name: '',
   components: {
+    LogViewer,
     LogAiSelection: () => import('./log-ai-selection.vue'),
     Waitinput: () => import('./waitinput.vue')
   },
   directives: { download },
-  filters: {},
   props: {
     jobData: { type: Object }, //作业信息
     phaseData: { type: Object }, //阶段信息
@@ -93,196 +75,47 @@ export default {
   },
   data() {
     return {
-      startPos: Number.MAX_VALUE,
-      endPos: 0,
       isDownloading: false,
-      isLoading: false,
-      //这是终点状态节点列表，非终点状态列表的需要定时刷新。到达终点状态列表之后，还会再刷新一次，确保所有状态一致。
-      descText: this.$t('page.loading'),
-      logData: null,
-      logContentList: [],
-      timmer: null,
-      isAutoScroll: true, //自动滚动日志
-      encodeList: [], //编码列表
+      encodeList: [],
       encoding: 'UTF-8',
-      refreshTimes: 3 //刷新次数：终点状态后刷新，避免日志内容不一致
+      refreshInterval: null,
+      terminalReads: 3
     };
   },
-  beforeCreate() {},
-  created() {},
-  beforeMount() {},
   mounted() {
-    this.$nextTick(() => {
-      this.getJobEncodeList();
-      this.getContent();
-    });
+    this.getJobEncodeList();
   },
-  beforeUpdate() {},
-  updated() {},
-  activated() {},
-  deactivated() {},
-  beforeDestroy() {
-    if (this.timmer) {
-      clearTimeout(this.timmer);
-      this.timmer = null;
-    }
-  },
-  destroyed() {},
   methods: {
+    // 节点和 SQL 文件共用节点日志接口。
+    readLog({direction, logPos}) {
+      const params = {
+        jobPhaseId: this.phaseData.id,
+        status: this.nodeData.status,
+        resourceId: this.nodeData.resourceId,
+        nodeId: this.nodeData.id,
+        encoding: this.encoding,
+        direction,
+        logPos: logPos || -1
+      };
+      if (this.nodeData.sqlFile) params.sqlName = this.nodeData.sqlFile;
+      return this.$api.autoexec.job.getNodeLog(params);
+    },
     afterInteract() {
-      this.getContent('down', this.endPos);
+      this.$refs.viewer.refresh();
       this.$emit('refresh');
-    },
-    onMousewheel(event) {
-      this.isAutoScroll = false;
-    },
-    handleLogScroll(event) {
-      this.hideLogSelectionToolbar();
-      this.onScroll(event);
-    },
-    onScroll(event) {
-      //向上加载更多
-      if (this.$refs.codemirror) {
-        let scrollTop = this.$refs.codemirror.scrollTop;
-        if (scrollTop <= 0 && this.startPos > 0 && !this.isLoading) {
-          this.getContent('up', this.startPos);
-        }
-      }
-    },
-    getContent(direction, logPos) {
-      //如果是节点是未开始状态，只清空日志，不显示日志内容
-      if (this.nodeData.status == 'pending') {
-        this.$set(this, 'logContentList', []);
-        this.logData = null;
-        this.timmer = setTimeout(() => {
-          this.getContent();
-        }, 2000);
-      } else {
-        const param = {
-          jobPhaseId: this.phaseData.id,
-          status: this.nodeData.status,
-          resourceId: this.nodeData.resourceId,
-          nodeId: this.nodeData.id,
-          encoding: this.encoding
-        };
-        if (this.nodeData.sqlFile) {
-          param.sqlName = this.nodeData.sqlFile;
-        }
-        if (!direction) {
-          param.direction = 'down';
-        } else {
-          param.direction = direction;
-        }
-        if (!logPos) {
-          param.logPos = -1;
-        } else {
-          param.logPos = logPos;
-        }
-        if (param.direction == 'down') {
-          this.descText = this.$t('page.loading');
-          //向下滚动才需要中断自动刷新
-          if (this.timmer) {
-            clearTimeout(this.timmer);
-            this.timmer = null;
-          }
-        } else {
-          this.isLoading = true;
-        }
-
-        let firstIndex;
-
-        this.$api.autoexec.job
-          .getNodeLog(param)
-          .then(res => {
-            this.logData = res.Return;
-            const isRefresh = res.Return.isRefresh;
-            const lineList = res.Return.lineList || [];
-            this.startPos = Math.min(this.logData.startPos, this.startPos);
-            this.endPos = Math.max(this.logData.endPos, this.endPos);
-       
-            if (param.direction == 'down') {
-              if (!this.$utils.isEmpty(lineList)) {
-                for (let i = 0; i < lineList.length; i++) {
-                  this.logContentList.push(lineList[i]);
-                }
-              }
-            } else {
-              //记录第一行原来的位置，更新内容后重新定位到这个地方
-              firstIndex = lineList.length;
-              if (!this.$utils.isEmpty(lineList)) {
-                for (let i = lineList.length - 1; i >= 0; i--) {
-                  this.logContentList.unshift(lineList[i]);
-                }
-              }
-            }
-            if (isRefresh == 1) {
-              this.refreshTimes = 3;
-              this.timmer = setTimeout(() => {
-                this.getContent('down', this.endPos);
-              }, this.calcIntervalTime(lineList.length));
-            } else if (isRefresh == 0 && this.refreshTimes > 0) {
-              this.refreshTimes--;
-              this.timmer = setTimeout(() => {
-                this.getContent('down', this.endPos);
-              }, 2000);
-            }
-          })
-          .finally(() => {
-            this.isLoading = false;
-            if (param.direction == 'down' && this.logData && this.logData.isRefresh == 0) {
-              this.descText = this.$t('page.loadfinish');
-            }
-            if (param.direction == 'down' && this.isAutoScroll) {
-              if (this.logContentList.length > 0) {
-                this.$nextTick(() => {
-                  this.$utils.jumpTo('#content' + (this.logContentList.length - 1), 'smooth', this.$refs['codeContent']);
-                });
-              }
-            } else if (firstIndex && param.direction == 'up') {
-              this.$nextTick(() => {
-                this.$utils.jumpTo('#content' + firstIndex, 'instant', this.$refs['codeContent']);
-              });
-            }
-          });
-      }
-    },
-    onCopy() {
-      this.$utils.copyText('#divLog');
-    },
-    calcIntervalTime(dataLength) {
-      if (dataLength == 0) {
-        return 1000;
-      } else if (dataLength <= 10) {
-        return 1500;
-      } else if (dataLength <= 20) {
-        return 2000;
-      } else if (dataLength <= 30) {
-        return 2500;
-      } else if (dataLength <= 40) {
-        return 3000;
-      } else if (dataLength <= 50) {
-        return 3500;
-      } else if (dataLength <= 60) {
-        return 4000;
-      } else if (dataLength <= 70) {
-        return 4500;
-      } else {
-        return 5000;
-      }
     },
     getJobEncodeList() {
       this.$api.autoexec.job.getJobEncodeList().then(res => {
         this.encodeList = res.Return || [];
       });
     },
+    // 日志视图重读正文时保留等待输入控件。
     changeEncoding(item) {
       this.encoding = item;
-      this.logContentList = [];
-      this.getContent();
     },
-    handleLogSelection() {
+    handleLogSelection(container) {
       if (this.$refs.logAiSelection) {
-        this.$refs.logAiSelection.handleSelection(this.$refs.codeContent, this.buildLogAiContext());
+        this.$refs.logAiSelection.handleSelection(container, this.buildLogAiContext());
       }
     },
     hideLogSelectionToolbar() {
@@ -321,22 +154,14 @@ export default {
     }
   },
   computed: {
+    pending() {
+      return this.nodeData?.status === 'pending';
+    },
+    completedText() {
+      return this.$t('page.loadfinish');
+    },
     offsetHeight() {
       return this.mode == 'page' ? (this.isHasExtraInfo ? '330px' : '235px') : '190px';
-    },
-    getContentClass() {
-      return type => {
-        if (type == 'FINE') {
-          return 'text-success';
-        } else if (type == 'INFO') {
-          return 'text-info';
-        } else if (type == 'ERROR') {
-          return 'text-error';
-        } else if (type == 'WARN') {
-          return 'text-warning';
-        }
-        return '';
-      };
     },
     downloadConfig() {
       return {
@@ -358,68 +183,23 @@ export default {
         }
       };
     }
-  },
-  watch: {
-    locationId: {
-      handler: function(val) {
-        if (val) {
-          this.$utils.jumpTo('.content_' + val, 'smooth', this.$refs['codeContent'], 'start');
-          this.isAutoScroll = false;
-        } else {
-          this.isAutoScroll = true;
-        }
-      }
-    }
   }
 };
 </script>
-<style lang="less" scoped>
-.content-grid {
-  display: grid;
-  grid-template-columns: 60px auto;
-}
-.content {
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.codeContain {
-  white-space: pre-wrap;
-  word-break: break-all;
-  height: 100%;
-  overflow: auto;
-}
 
-.node-code {
-  position: relative;
+<style lang="less" scoped>
+.job-log {
   height: calc(100vh - var(--height));
-  &:hover {
-    .btn-div {
-      opacity: 1;
-    }
-  }
-  .btn-div {
-    position: absolute;
-    z-index: 10;
-    top: 16px;
-    right: 0;
-    opacity: 0;
-    text-align: right;
-    padding: 0 16px;
-  }
-  .isLoading {
-    text-align: center;
-    opacity: 0.8;
-  }
-  .desc-div {
-    position: absolute;
-    z-index: 10;
-    bottom: 6px;
-    right: 16px;
-    text-align: right;
-    opacity: 0.5;
-    &:hover {
-      opacity: 1;
-    }
-  }
+  --log-time-width: 60px;
+  --log-column-gap: 0px;
+}
+.desc-div {
+  position: absolute;
+  z-index: 10;
+  bottom: 6px;
+  right: 16px;
+  text-align: right;
+  opacity: 0.5;
+  &:hover { opacity: 1; }
 }
 </style>

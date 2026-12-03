@@ -61,17 +61,8 @@ export default {
     jobData: { type: Object }
   },
   data() {
-    let _this = this;
     return {
       paramList: [],
-      downurl: {
-        url: '/api/binary/autoexec/job/phase/node/' + this.type + '/download',
-        params: {
-          jobPhaseId: _this.jobPhaseId,
-          resourceId: _this.resourceId
-        },
-        method: 'post'
-      },
       downLoading: false,
       isLoading: false
     };
@@ -103,6 +94,23 @@ export default {
         if (nodeId === this.id) this.isLoading = false;
       }
     },
+    // SQL 参数下载按当前 SQL 节点 ID 和完整文件名定位。
+    getDownurl() {
+      const params = {
+        jobPhaseId: this.jobPhaseId,
+        resourceId: this.resourceId
+      };
+      if (this.sqlName) {
+        params.nodeId = this.id;
+        params.sqlName = this.sqlName;
+      }
+      return {
+        url: '/api/binary/autoexec/job/phase/node/' + this.type + '/download',
+        params,
+        method: 'post',
+        changeStatus: this.changeDownStatus
+      };
+    },
     changeDownStatus(type, event) {
       //下载进度和状态的监听
       if (type == 'start') {
@@ -116,14 +124,6 @@ export default {
     }
   },
   computed: {
-    getDownurl() {
-      let _this = this;
-      return () => {
-        let downConfig = this.$utils.deepClone(_this.downurl);
-        downConfig.changeStatus = _this.changeDownStatus;
-        return downConfig;
-      };
-    },
     downloadFile(row, path) {
       return (row, path) => {
         let data = {
