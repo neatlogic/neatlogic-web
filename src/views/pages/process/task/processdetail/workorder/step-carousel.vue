@@ -193,9 +193,10 @@ export default {
     };
   },
   beforeCreate() {},
+  // 步骤链接中的标识按字符串匹配，支持长整型 ID。
   created() {
     this.processTaskId = parseInt(this.$route.query.processTaskId);
-    this.$route.query.processTaskStepId && (this.processTaskStepId = parseInt(this.$route.query.processTaskStepId));
+    this.processTaskStepId = this.$route.query.processTaskStepId;
   },
   beforeMount() {},
   mounted() {},
@@ -206,6 +207,7 @@ export default {
   beforeDestroy() {},
   destroyed() {},
   methods: {
+    // 当前步骤按工单详情的步骤列表定位。
     getStepStatusList() {
       //步骤
       this.isShow = false;
@@ -216,7 +218,7 @@ export default {
       if (stepDataList.length > 0) {
         let findIndex = -1;
         this.stepList = this.$utils.deepClone(stepDataList);
-        this.processTaskStepId && (findIndex = this.stepList.findIndex(f => f.id == this.processTaskStepId));
+        this.processTaskStepId && (findIndex = this.stepList.findIndex(f => String(f.id) === this.processTaskStepId));
         findIndex > -1 && (this.value = findIndex);
         this.isShow = true;
       }
