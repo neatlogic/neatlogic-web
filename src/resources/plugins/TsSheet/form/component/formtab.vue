@@ -22,12 +22,12 @@
             }
           "
         >
-          <div v-if="tabCompomentList(tab.value) && tabCompomentList(tab.value).length > 0" :class="{ 'bg-op': config.type === 'card' }">
-            <div v-for="(component, index) in tabCompomentList(tab.value)" :key="component.uuid">
+          <div v-if="tabComponentRows[tab.value].rows.length > 0" :class="{ 'bg-op': config.type === 'card' }">
+            <div v-for="row in tabComponentRows[tab.value].rows" v-show="row.visible" :key="row.component.uuid">
               <ChildFormItem
-                :ref="'childFormItem_' + component.uuid + '##' + tab.value "
+                :ref="'childFormItem_' + row.component.uuid + '##' + tab.value "
                 class="padding-xs"
-                :formItem="component"
+                :formItem="row.component"
                 :formData="formData"
                 :formItemList="formItemList"
                 :formDataForWatch="formDataForWatch"
@@ -56,7 +56,7 @@
                   }
                 "
               ></ChildFormItem>
-              <Divider v-if="index < tabCompomentList(tab.value).length - 1" style="margin:10px 0px"></Divider>
+              <Divider v-if="row.visible && row !== tabComponentRows[tab.value].lastVisibleRow" style="margin:10px 0px"></Divider>
             </div>
           </div>
           <div v-else class="text-grey padding-sm" :class="{ 'bg-op': config.type === 'card' }">{{ $t('term.framework.dragformcomp') }}</div>
@@ -362,20 +362,19 @@ export default {
       }
       return list;
     },
-    tabCompomentList() {
-      return uuid => {
-        const tab = this.tabList.find(tab => tab.value === uuid);
-        if (tab && tab.component && tab.component.length > 0 && this.formItem.component && this.formItem.component.length > 0) {
-          const componentList = [];
-          this.formItem.component.forEach(d => {
-            if (tab.component.includes(d.uuid)) {
-              componentList.push(d);
-            }
-          });
-          return componentList;
-        }
-        return [];
-      };
+    // 保留隐藏行的组件实例，使表单值变化时仍能重新执行联动。
+    tabComponentRows() {
+      const isReadMode = this.mode === 'read' || this.mode === 'readSubform';
+      const components = this.formItem.component || [];
+      return Object.fromEntries(this.tabList.map(tab => {
+        const componentIds = tab.component || [];
+        const rows = components.filter(component => componentIds.includes(component.uuid)).map(component => ({
+          component,
+          visible: !isReadMode || !(component.config?.isHide || component.override_config?.isHide)
+        }));
+        const visibleRows = rows.filter(row => row.visible);
+        return [tab.value, { rows, lastVisibleRow: visibleRows[visibleRows.length - 1] }];
+      }));
     },
     conditionData() { //tab内规则用到的条件
       return uuid => {
