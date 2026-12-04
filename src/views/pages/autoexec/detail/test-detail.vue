@@ -249,7 +249,7 @@ export default {
       this.setTestTagId();
     },
     async initScriptId() {
-      // 输入参数接口使用脚本ID，测试执行和自由参数接口仍使用脚本版本ID，两者缺一时通过脚本详情补齐。
+      // 列表测试和复制作业只带一种 ID 时，通过脚本详情补齐脚本 ID 和版本 ID。
       if (this.type !== 'script' || (this.id && this.scriptId)) {
         return;
       }
@@ -262,15 +262,18 @@ export default {
         }
       });
     },
+    // 普通入参与自由参数、测试执行使用同一个脚本版本。
     getData() {
-      //根据id获取详情
       if (!this.id && !this.scriptId) {
         return;
       }
-      let param = {
+      const param = {
         operationId: this.type === 'script' ? this.scriptId : this.id,
         operationType: this.type
       };
+      if (this.type === 'script' && this.id) {
+        param.versionId = this.id;
+      }
       this.$api.autoexec.script.getTestDetail(param).then(res => {
         if (res.Status == 'OK' && res.Return) {
           this.dataConfig = res.Return;
