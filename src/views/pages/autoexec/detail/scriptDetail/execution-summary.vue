@@ -14,7 +14,22 @@
         <Icon v-if="state.icon" :type="state.icon" aria-hidden="true"></Icon>{{ state.text }}
       </span>
     </div>
-    <div v-if="$scopedSlots.target" class="target-line"><slot name="target"></slot></div>
+    <div v-if="$scopedSlots.target || targetLabel || targetOptions.length || targetCounts" class="target-line">
+      <slot name="target">
+        <span v-if="targetLabel || targetOptions.length">{{ $t('page.target') }}</span>
+        <TsFormSelect
+          v-if="targetOptions.length > 1"
+          class="target-select"
+          :value="targetIndex"
+          :dataList="targetOptions"
+          :clearable="false"
+          transfer
+          @on-change="$emit('select-target', $event)"
+        ></TsFormSelect>
+        <span v-else-if="targetLabel">{{ targetLabel }}</span>
+        <span v-if="targetCounts">{{ targetCounts }}</span>
+      </slot>
+    </div>
     <div v-if="recordId != null" class="execution-meta">
       <span>{{ idLabel }} <b>{{ recordId }}</b></span>
       <span>{{ $t('page.timecost') }} <b>{{ durationText }}</b></span>
@@ -57,6 +72,9 @@ import { timestamp } from './execution-time.js';
 
 // 工单执行和单目标审计共用摘要，编号含义和目标选择方式由入口提供。
 export default {
+  components: {
+    TsFormSelect: () => import('@/resources/plugins/TsForm/TsFormSelect')
+  },
   props: {
     canGoBack: Boolean,
     canCopyExecute: Boolean,
@@ -69,7 +87,11 @@ export default {
     recordId: [String, Number],
     idLabel: String,
     startTime: [Number, String],
-    endTime: [Number, String]
+    endTime: [Number, String],
+    targetLabel: String,
+    targetOptions: {type: Array, default: () => []},
+    targetIndex: Number,
+    targetCounts: String
   },
   data() {
     return {openingCopy: false, copySubmitting: false, copyReady: false, copyAudit: null, copyError: '', requestId: null, fingerprint: null};
@@ -162,6 +184,7 @@ export default {
 .script-line h3 { margin: 0; font-size: 20px; line-height: 1.5; font-weight: 600; }
 .result-state { gap: 6px; font-size: 16px; font-weight: 500; }
 .target-line { margin-top: 8px; }
+.target-select { max-width: 280px; min-width: 120px; flex: 1; }
 .execution-meta { margin-top: 18px; }
 .execution-meta > span + span { border-left: 1px solid rgba(128,140,157,.32); padding-left: 12px; }
 .copy-execute { margin-inline-start: auto; }

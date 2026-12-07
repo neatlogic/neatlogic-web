@@ -1,5 +1,5 @@
 <template>
-  <div class="node-code bg-dark-grey padding radius-lg">
+  <div class="node-code bg-dark-grey padding radius-lg" :class="{'fill-height': fillHeight}">
     <div v-if="retryLog" role="alert">
       <span class="text-error">{{ retryLog.message }}</span>
       <Button type="text" :loading="isLoading" @click="getContent(retryLog.direction, retryLog.logPos)">{{ $t('page.retry') }}</Button>
@@ -11,7 +11,12 @@
       @wheel.passive="lockScroll"
       @mouseup="$emit('selection', $refs.codeContent)"
     >
-      <div v-if="isLoading && (!logContentList.length || loadingHistory)" class="isLoading text-op tips">
+      <!-- 等待首行时保留同一个提示，后台轮询不切换日志框的布局。 -->
+      <div
+        v-if="loadingHistory || (!complete && !retryLog && !logContentList.length)"
+        class="isLoading text-default tips"
+        :class="{'history-loading': loadingHistory}"
+      >
         <Icon type="ios-loading" size="18" class="loading"></Icon>
         {{ $t('page.loading') }}
       </div>
@@ -40,8 +45,7 @@
       <slot name="tools"></slot>
     </div>
     <slot name="status" :complete="complete">
-      <NoData v-if="complete && !logContentList.length && !retryLog"></NoData>
-      <div v-else-if="!isLoading && !retryLog && !logContentList.length" class="text-tip">{{ $t('page.loading') }}</div>
+      <NoData v-if="complete && !logContentList.length && !retryLog" class="empty-log"></NoData>
     </slot>
     <slot></slot>
   </div>
@@ -53,6 +57,7 @@ export default {
   props: {
     loadLog: { type: Function, required: true },
     htmlContent: Boolean,
+    fillHeight: Boolean,
     pending: Boolean,
     locationId: String,
     encoding: String,
@@ -324,5 +329,30 @@ export default {
     padding: 0 16px;
   }
   .isLoading { text-align: center; opacity: 0.8; }
+  .history-loading {
+    position: absolute;
+    top: 16px;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+  }
+}
+// 工单日志的外框由右侧面板定高，翻页和滚屏仅使用内部视口。
+.fill-height {
+  display: flex;
+  flex-direction: column;
+  .codeContain {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .empty-log {
+    position: absolute;
+    top: 50%;
+    inset-inline: 0;
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
 }
 </style>
