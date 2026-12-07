@@ -1,6 +1,6 @@
 <template>
-  <div class="user_setting">
-    <TsContain :hideHeader="true">
+  <div class="user_setting mt-md">
+    <TsContain hideHeader>
       <template v-slot:content>
         <div class="user_content">
           <Tabs
@@ -71,34 +71,40 @@
               <PasswordSetting></PasswordSetting>
             </TabPane>
             <TabPane :label="$t('term.framework.custom')" name="convenience" :tab="userSettingTabsName">
-              <div v-show="paneName === 'convenience'">
-                <div class="convenience">
-                  <p class="title">{{ $t('term.framework.popupalert') }}</p>
-                  <TsTable v-bind="tableConfig" :theadList="theadList" :hideAction="false">
-                    <template v-slot:checked="{ row }">
-                      <i-switch
-                        v-model="row.checked"
-                        :true-value="1"
-                        :false-value="0"
-                        @on-change="changeChecked(row.moduleId, row)"
-                      ></i-switch>
-                    </template>
-                    <template v-slot:userProfileOperateList="{ row }">
-                      <Checkbox
-                        v-for="(mitem, mindex) in row.userProfileOperateList"
-                        :key="mindex"
-                        v-model="mitem.checked"
-                        class="check-list"
-                        :disabled="row.checked ? true : false"
-                        :true-value="1"
-                        :false-value="0"
-                        @on-change="changeProfileList(row.moduleId, row, mitem)"
-                      >{{ mitem.text }}</Checkbox>
-                    </template>
-                  </TsTable>
-                </div>
-                <DefaultpageManage />
-              </div>
+              <TsContain
+                v-if="paneName === 'convenience'"
+                :siderWidth="240"
+                :isSiderHide="personalizationSiderHidden"
+                enableCollapse
+                @toggleSiderHide="personalizationSiderHidden = $event"
+              >
+                <template v-slot:sider>
+                  <nav v-show="!personalizationSiderHidden" class="personalization-nav" :aria-label="$t('term.framework.custom')">
+                    <button
+                      v-for="section in personalizationSections"
+                      :key="section.name"
+                      type="button"
+                      class="personalization-link text-action"
+                      :class="{ 'is-active': personalizationSection === section.name }"
+                      :aria-current="personalizationSection === section.name ? 'true' : null"
+                      @click="changePersonalizationSection(section.name)"
+                    ><span class="module-index-name">{{ $t(section.label) }}</span></button>
+                  </nav>
+                </template>
+                <template v-slot:content>
+                  <section class="personalization-content" :class="{ 'ml-md': !personalizationSiderHidden }">
+                    <div v-show="personalizationSection === 'popup'">
+                      <PopupSettings />
+                    </div>
+                    <div v-show="personalizationSection === 'module'">
+                      <DefaultpageManage v-if="visitedPersonalizationSections.includes('module')" />
+                    </div>
+                    <div v-show="personalizationSection === 'timezone'">
+                      <TimezoneSettings v-if="visitedPersonalizationSections.includes('timezone')" :active="personalizationSection === 'timezone'" />
+                    </div>
+                  </section>
+                </template>
+              </TsContain>
             </TabPane>
             <TabPane
               v-for="tab in userSettingTabList"
@@ -130,7 +136,6 @@
 
 <script>
 import TsForm from '@/resources/plugins/TsForm/TsForm';
-import DefaultpageManage from './user-setting-defaultpage-manage';
 import TaskAuthorization from './user-setting-task-authorization';
 import AvatarSetting from './user-setting-avatar';
 import TsAvatar from 'components/TsAvatar/TsAvatar';
@@ -139,41 +144,27 @@ export default {
   name: 'UserSetting',
   components: {
     TsForm,
-    DefaultpageManage,
+    DefaultpageManage: () => import('./user-setting-defaultpage-manage.vue'),
+    PopupSettings: () => import('./user-setting-popup.vue'),
+    TimezoneSettings: () => import('./user-setting-timezone.vue'),
     TaskAuthorization,
     AvatarSetting,
-    TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
     TsAvatar,
     ViewAuthorizationDialog: () => import('./user-setting-view-authorization-dialog.vue'),
     PasswordSetting: () => import('./user-setting-password.vue')
   },
   data() {
+    const personalizationSection = this.$route.query.personalizationSection === 'timezone' ? 'timezone' : 'popup';
     return {
       userSettingTabsName: `userSettingTabs-${this.$utils.setUuid()}`,
       userSettingTabList: (ComponentManager.getComponent('userSettingTab') || []).filter(tab => tab && tab.name && tab.component),
-      tableConfig: {
-        rowNum: 0,
-        pageSize: 20,
-        currentPage: 1,
-        tbodyList: []
-      },
-      theadList: [
-        {
-          title: this.$t('page.module'),
-          key: 'moduleName'
-        },
-        {
-          title: this.$t('page.content'),
-          key: 'text'
-        },
-        {
-          title: this.$t('page.disable') + '/' + this.$t('page.enable'),
-          key: 'checked'
-        },
-        {
-          title: this.$t('term.framework.defaultitem'),
-          key: 'userProfileOperateList'
-        }
+      personalizationSection,
+      personalizationSiderHidden: false,
+      visitedPersonalizationSections: [personalizationSection],
+      personalizationSections: [
+        { name: 'popup', label: 'term.framework.popupalert' },
+        { name: 'module', label: 'page.defaultmodule' },
+        { name: 'timezone', label: 'term.framework.personalization.settimezone' }
       ],
       formValue: {},
       userInfo: {},
@@ -279,18 +270,24 @@ export default {
           label: this.$t('page.serverid')
         }
       ],
-      convenienceList: [],
       isShowAuthDialog: false
     };
   },
 
   created() {
     this.normalizePaneName(this.paneName);
-    this.getProfileList();
     this.getCurrentUserToken();
     this.getUserInfo();
   },
   methods: {
+    // 保存可能整页刷新，在地址中保留时区子页便于核对生效结果。
+    changePersonalizationSection(section) {
+      this.personalizationSection = section;
+      const routeSection = section === 'timezone' ? section : undefined;
+      if (this.$route.query.personalizationSection !== routeSection) {
+        this.$router.replace({query: {...this.$route.query, personalizationSection: routeSection}});
+      }
+    },
     normalizePaneName(paneName) {
       const basePaneNameList = ['usersetting', 'password', 'convenience', 'task'];
       const extensionPaneNameList = this.userSettingTabList.map(tab => tab.name);
@@ -354,72 +351,6 @@ export default {
         this.userToken = res.Return;
       });
     },
-    //个性化查询
-    getProfileList: function() {
-      let data = {};
-      this.$api.framework.user.getProfile(data).then(res => {
-        if (res.Status == 'OK') {
-          this.convenienceList = res.Return;
-          this.convenienceList.forEach(item => {
-            if (item.config) {
-              item.config = JSON.parse(item.config);
-            }
-          });
-          let configList = [];
-          this.convenienceList.forEach(v => {
-            if (v.config) {
-              v.config.forEach(j => {
-                j.moduleId = v.moduleId;
-                j.moduleName = v.moduleName;
-                configList.push(j);
-              });
-            }
-          });
-          this.tableConfig.tbodyList = configList;
-        }
-      });
-    },
-    //多选按钮修改
-    changeProfileList(moduleId, val, clival) {
-      if (clival.checked == '1') {
-        val.userProfileOperateList.forEach(item => {
-          if (item.value != clival.value) {
-            item.checked = 0;
-          }
-        });
-      }
-      let data = {
-        moduleId: moduleId,
-        checked: 0,
-        name: val.value,
-        operate: clival.value
-      };
-      this.saveProfile(data);
-    },
-    //开关按钮修改
-    changeChecked(val, clival) {
-      if (clival.checked == '1') {
-        clival.userProfileOperateList.forEach(item => {
-          item.checked = 0;
-        });
-      } else {
-        clival.userProfileOperateList.forEach((item, index) => {
-          if (index == clival.userProfileOperateList.length - 1) {
-            item.checked = 1;
-          }
-        });
-      }
-      let obj = clival.userProfileOperateList.find(d => d.checked == '1');
-      let operate = '';
-      if (obj !== undefined) operate = obj.value;
-      let data = {
-        moduleId: val,
-        checked: clival.checked,
-        name: clival.value,
-        operate: operate
-      };
-      this.saveProfile(data);
-    },
     save: function() {
       let _this = this;
       let refsName = this.paneName;
@@ -452,14 +383,6 @@ export default {
         });
       } 
     },
-    //个性化保存
-    saveProfile: function(data) {
-      this.$api.framework.user.saveProfile(data).then(res => {
-        if (res.Status == 'OK') {
-          this.$Message.success(this.$t('message.executesuccess'));
-        }
-      });
-    },
     openViewAuthorizationDialog() {
       this.isShowAuthDialog = true;
     },
@@ -488,6 +411,12 @@ export default {
     }
   },
   watch: {
+    // 只在首次打开时加载设置，切换分类保留待保存的时区。
+    personalizationSection(section) {
+      if (!this.visitedPersonalizationSections.includes(section)) {
+        this.visitedPersonalizationSections.push(section);
+      }
+    },
     '$route.query.paneName'(paneName) {
       const targetPaneName = paneName || 'usersetting';
       if (targetPaneName !== this.paneName) {
@@ -533,25 +462,34 @@ export default {
     margin-left: 10px;
     margin-top: 24px;
   }
-  .convenience {
-    .title {
-      margin-bottom: 8px;
-      font-size: 13px;
-    }
-  }
   .ivu-tag {
     font-size: @font-size-base;
   }
 }
 </style>
 <style lang="less" scoped>
+@import (reference) '../tenantconfig/settings-section-index.less';
+
+.personalization-nav {
+  .settings-section-index();
+}
+.personalization-link {
+  display: block;
+  width: 100%;
+  border: 0;
+  text-align: start;
+  font: inherit;
+  background: none;
+  .settings-section-item();
+}
+.personalization-content {
+  min-width: 0;
+  padding: 8px 0 16px;
+}
 ::v-deep .ivu-tabs-bar {
   border-bottom: 0px solid #ccc !important;
 }
 .tsfont-arrow-right {
   font-size: 12px;
-}
-::v-deep .tscontain-body {
-  height: calc(100vh - 50px - 16px) !important;
 }
 </style>

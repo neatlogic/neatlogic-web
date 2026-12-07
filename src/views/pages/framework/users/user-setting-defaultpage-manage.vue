@@ -1,208 +1,252 @@
 <template>
-  <div class="defaultpage-manage">
-    <h4 class="title flex-start">
-      <span class="pr-nm">{{ $t('page.defaultmodule') }}</span>
-      <TsFormSwitch
-        v-model="isCustome"
-        :trueValue="true"
-        :falseValue="false"
-        :trueText="$t('page.custom')"
-        :falseText="$t('page.referenceglobal')"
-        showStatus
-        style="flex: 1;"
-        @on-change="changeCustome"
-      ></TsFormSwitch>
-    </h4>
-    <template v-if="isCustome">
-      <ul class="module-list">
-        <li
-          v-for="module in currentModuleList"
-          :key="module.moduleId"
-          class="module padding-sm"
-          :class="{'module-default' : module.isDefault}"
-          @click="changeDefaultModule(module)"
+  <div v-if="loading" class="text-grey" role="status">{{ $t('page.loading') }}</div>
+  <div v-else-if="!loaded">
+    <Button @click="loadSettings">{{ $t('page.retry') }}</Button>
+  </div>
+  <div v-else>
+    <div class="module-settings bg-op border-base radius-sm padding-md" :aria-busy="saving">
+      <div class="module-mode">
+        <span>{{ $t('term.framework.personalization.settingmode') }}</span>
+        <TsFormRadio
+          :value="isCustom ? 'custom' : 'global'"
+          :dataList="settingsModes"
+          :isChangeWrite="false"
+          :disabled="saving"
+          @on-change="changeCustomMode"
+        />
+      </div>
+    </div>
+    <div v-if="isCustom" class="module-picker">
+      <div class="module-heading">{{ $t('term.framework.personalization.openonlogin') }}</div>
+      <TsFormRadio
+        class="module-list"
+        :value="defaultModule"
+        :dataList="currentModuleList"
+        :disabled="saving"
+        :isChangeWrite="false"
+        :aria-label="$t('term.framework.personalization.openonlogin')"
+        valueName="moduleId"
+        textName="moduleName"
+        descName=""
+        allowToggle
+        @on-change="changeDefaultModule"
+      >
+        <template v-slot:label="{ node: module }">
+          <span class="module-card" :class="module.isDefault ? 'module-card-selected' : 'bg-op'">
+            <span class="module-icon" :style="getModuleBackgroundStyle(module.moduleId)" aria-hidden="true"></span>
+            <span class="module-name overflow" :title="$t(module.moduleName)">{{ $t(module.moduleName) }}</span>
+            <i v-if="module.isDefault" class="module-check tsfont-check" aria-hidden="true"></i>
+          </span>
+        </template>
+      </TsFormRadio>
+    </div>
+    <TsTable
+      v-if="isCustom"
+      class="module-homepages"
+      :loading="saving"
+      :theadList="theadList"
+      :tbodyList="currentModuleList"
+    >
+      <template v-slot:moduleName="{ row }">{{ $t(row.moduleName) }}</template>
+      <template v-slot:defaultPage="{ row: module }">
+        <TsFormSelect
+          :value="module.defaultPage"
+          :dataList="module.homepageGroups"
+          :placeholder="$t('page.default')"
+          :disabled="saving"
+          :isChangeWrite="false"
+          :aria-label="$t('term.framework.personalization.modulehomepage') + ' · ' + $t(module.moduleName)"
+          class="menu-select"
+          mode="group"
+          transfer
+          @on-change="changeModuleDefaultPage(module, $event || '')"
         >
-          <div class="module-icon" :style="getModuleBackgroundStyle(module.moduleId)"></div>
-          <div class="module-name overflow">{{ $t(module.moduleName) }}</div>
-          <i class="module-check tsfont-check"></i>
-        </li>
-      </ul>
-      <ul class="menu-list">
-        <li
-          v-for="module in currentModuleList"
-          :key="module.moduleId"
-          class="module"
-        >
-          <h4 class="title">{{ $t(module.moduleName) }}{{ $t('page.homepage') }}</h4>
-          <Select
-            :value="module.defaultPage"
-            class="menu-select bg-op radius-sm"
-            :placeholder="$t('page.default')"
-            clearable
-            transfer
-            transfer-class-name="menu-select"
-            @on-select="option=>changeModuleDefaultPage(module,option.value)"
-            @on-clear="changeModuleDefaultPage(module,'')"
-          >
-            <OptionGroup
-              v-for="menuGroup in module.menuGroupList"
-              :key="menuGroup.menuTypeName"
-              :label="$t(menuGroup.menuTypeName)"
-            >
-              <Option
-                v-for="(menu,mindex) in getFinalmenu(menuGroup.menuList)"
-                :key="menu.name+'_'+mindex"
-                :value="menu.path"
-                :label="$t(menu.name)"
-                :class="menu.icon"
-                class="menu-option"
-              >
-                <span class="menu-name">{{ $t(menu.name) }}</span>
-              </Option>
-            </OptionGroup>
-            <OptionGroup v-if="extraMenuList && extraMenuList.length > 0" key="_extramenu" :label="$t('term.framework.extramenu')">
-              <Option
-                v-for="(menu, mindex) in extraMenuList"
-                :key="menu.id + '_' + mindex"
-                :value="'/extramenu-detail?id='+menu.id"
-                :label="$t(menu.name)"
-                class="tsfont-bind"
-              >
-                <span class="pl-sm">{{ $t(menu.name) }}</span>
-              </Option>
-            </OptionGroup>
-          </Select>
-        </li>
-      </ul>
-    </template>
+          <template v-slot:option="{ item }">
+            <span :class="item.icon">{{ item.text }}</span>
+          </template>
+        </TsFormSelect>
+      </template>
+    </TsTable>
   </div>
 </template>
 
 <script>
 import imageThemeMixins from '@/resources/mixins/imageThemeMixins.js';
+
+const settingType = 'defaultModulePage';
+
 export default {
   name: 'DefaultpageManage',
   components: {
-    TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch')
+    TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
+    TsFormRadio: () => import('@/resources/plugins/TsForm/TsFormRadio.vue'),
+    TsFormSelect: () => import('@/resources/plugins/TsForm/TsFormSelect.vue')
   },
   mixins: [imageThemeMixins],
   data() {
     return {
-      isCustome: false,
-      currentModuleList: [],
+      isCustom: false,
+      loaded: false,
+      loading: false,
+      saving: false,
+      settings: [],
       extraMenuList: []
     };
   },
-  async created() {
-    await this.getUserSetting();
+  created() {
+    this.loadSettings();
     this.$store.dispatch('updateMenu');
     this.getExtraMenuItemList();
   },
-
   methods: {
-    getExtraMenuItemList() {
-      this.$api.framework.extramenu.listExtarmenuItem({openType: 'iframe', type: 1}).then(res => {
-        this.extraMenuList = res.Return;
-      });
-    },
-    getUserSetting() {
-      this.currentModuleList = [];
-      return this.$api.framework.user.getUserSetting({type: 'defaultModulePage'}).then(res => {
-        if (!this.$utils.isEmpty(res.Return)) {
-          this.currentModuleList = res.Return.data.defaultModulePageList || [];
-          this.isCustome = true;
-        } else {
-          this.isCustome = false;
+    // 加载已保存的配置，兼容读取时返回的 moduleId 与以往保存的 group。
+    async loadSettings() {
+      if (this.loading) {
+        return;
+      }
+      this.loading = true;
+      try {
+        const res = await this.$api.framework.user.getUserSetting({ type: settingType });
+        if (res?.Status === 'OK') {
+          this.isCustom = !this.$utils.isEmpty(res.Return);
+          this.settings = (res.Return?.data?.defaultModulePageList || []).map(item => ({
+            group: item.group || item.moduleId,
+            isDefault: Number(item.isDefault) || 0,
+            defaultPage: item.defaultPage || ''
+          }));
+          this.loaded = true;
         }
-        this.updateCurrentModuieList();
-      });
-    },
-    updateCurrentModuieList() { // 更新当前模块列表
-      let list = [];
-      if (!this.$utils.isEmpty(this.moduleList)) {
-        this.moduleList.forEach(m => {
-          const findItem = this.currentModuleList.find(item => item.moduleId === m.moduleId); // 假设是moduleId而非group
-          const obj = Object.assign({}, m, findItem || {});
-          list.push(obj);
-        });
-      }
-      this.currentModuleList = list;
-    },
-    changeCustome(val) { // 切换自定义和全局设置
-      if (!val) {
-        this.$api.framework.user.deleteUserSetting({type: 'defaultModulePage'}).then(res => {
-          if (res.Status === 'OK') {
-            this.currentModuleList = [];
-            this.updateCurrentModuieList();
-            this.$Message.success(this.$t('message.updatesuccess'));
-          }
-        });
-      } else {
-        this.currentModuleList.forEach(module => {
-          module.isDefault = 0;
-          module.defaultPage = '';
-        });
-        this.saveDefaultPageOnline();
+      } catch (error) {
+        // 请求层负责提示，保留重试入口。
+      } finally {
+        this.loading = false;
       }
     },
-    // 更改默认模块
-    changeDefaultModule(moduleSelected) {
-      moduleSelected.isDefault = moduleSelected.isDefault === 1 ? 0 : 1; //更改被点击的模块的的默认值
-      this.currentModuleList
-        .filter(module => module !== moduleSelected)
-        .forEach(module => {
-          module.isDefault = 0; //其他模块都变成非默认模块
+    // 额外菜单与模块内菜单一起作为候选首页。
+    async getExtraMenuItemList() {
+      try {
+        const res = await this.$api.framework.extramenu.listExtarmenuItem({ openType: 'iframe', type: 1 });
+        this.extraMenuList = res?.Return || [];
+      } catch (error) {
+        // 请求层负责提示，模块内菜单仍可用。
+      }
+    },
+    // 复用 TsFormSelect 分组，保留模块菜单与额外菜单的原有顺序和图标。
+    getHomepageGroups(module) {
+      const groups = (module.menuGroupList || []).map((group, index) => ({
+        value: index,
+        text: this.$t(group.menuTypeName),
+        children: (group.menuList || []).filter(menu => !menu.istitle).map(menu => ({
+          value: menu.path,
+          text: this.$t(menu.name),
+          icon: menu.icon
+        }))
+      }));
+      if (this.extraMenuList.length) {
+        groups.push({
+          value: 'extra',
+          text: this.$t('term.framework.extramenu'),
+          children: this.extraMenuList.map(menu => ({
+            value: '/extramenu-detail?id=' + menu.id,
+            text: this.$t(menu.name),
+            icon: 'tsfont-bind'
+          }))
         });
-      this.saveDefaultPageOnline();
+      }
+      return groups;
     },
-    // 更改模块的默认页
-    changeModuleDefaultPage(moduleSelected, menuPath) {
-      moduleSelected.defaultPage = menuPath;
-      this.saveDefaultPageOnline();
+    // 切回全局时沿用原接口删除个人设置。
+    changeCustomMode(mode) {
+      const isCustom = mode === 'custom';
+      if (isCustom !== this.isCustom) {
+        return this.saveSettings(isCustom, []);
+      }
     },
-    // 在后台服务器保存默认模块和模块默认首页设置
-    saveDefaultPageOnline() {
-      const moduleList = this.currentModuleList.map(module => {
-        const { moduleId: group, isDefault, defaultPage } = module;
-        return { group, isDefault, defaultPage };
-      });
-      const param = {
-        defaultModulePageList: moduleList,
-        type: 'defaultModulePage'
-      };
-      return this.$api.framework.user.saveDefaultPage(param)
-        .then(res => {
+    // 再次点击当前默认模块可以取消选择。
+    changeDefaultModule(module) {
+      return this.saveSettings(true, this.currentModuleList.map(({moduleId, defaultPage}) => ({
+        group: moduleId,
+        isDefault: Number(moduleId === module),
+        defaultPage
+      })), true);
+    },
+    // 更改某个模块的首页时保留登录模块及其他首页。
+    changeModuleDefaultPage(selected, path) {
+      if (path !== selected.defaultPage) {
+        return this.saveSettings(true, this.currentModuleList.map(({moduleId, isDefault, defaultPage}) => ({
+          group: moduleId,
+          isDefault,
+          defaultPage: moduleId === selected.moduleId ? path : defaultPage
+        })));
+      }
+    },
+    // 写入完整偏好时串行提交，失败则恢复保存前的选择。
+    async saveSettings(isCustom, settings, selectingModule = false) {
+      if (this.saving) {
+        return;
+      }
+      const previousSettings = this.settings;
+      const previousMode = this.isCustom;
+      const visibleGroups = new Set(this.currentModuleList.map(module => module.moduleId));
+      const hiddenSettings = previousSettings.filter(item => !visibleGroups.has(item.group))
+        .map(item => selectingModule ? { ...item, isDefault: 0 } : item);
+      const nextSettings = isCustom && previousMode ? [...settings, ...hiddenSettings] : settings;
+      this.saving = true;
+      this.isCustom = isCustom;
+      this.settings = nextSettings;
+      let saved = false;
+      try {
+        const api = this.$api.framework.user;
+        const res = isCustom
+          ? await api.saveUserSetting({ type: settingType, defaultModulePageList: nextSettings })
+          : await api.deleteUserSetting({ type: settingType });
+        saved = res?.Status === 'OK';
+        if (saved) {
           this.$Message.success(this.$t('message.updatesuccess'));
-        });
-    }
-  },
-
-  computed: {
-    isDarkMode() {
-      return this.$store.getters.themeType === 'dark';
-    },
-    moduleList() {
-      return this.$store.state.topMenu.moduleList;
-    },
-    getFinalmenu() {
-      return function(list) {
-        //需要过滤掉那种作为菜单但是是菜单二级分类的，比如工单中心和知识库的知识分类
-        let groupList = [];
-        if (list && list.length > 0) {
-          groupList = list.filter(l => {
-            return !l.istitle;
-          });
+        } else {
+          this.$Message.error(this.$t('message.savefailed'));
         }
-        return groupList;
-      };
+      } catch (error) {
+        // 请求层已提示异常，恢复已保存值。
+      } finally {
+        if (!saved) {
+          this.settings = previousSettings;
+          this.isCustom = previousMode;
+        }
+        this.saving = false;
+      }
     }
   },
-  watch: {
-    moduleList: {
-      handler(val) {
-        this.updateCurrentModuieList();
-      },
-      deep: true
+  computed: {
+    // 可选模块由菜单权限决定，配置单独保存以免菜单刷新覆盖正在编辑的值。
+    currentModuleList() {
+      return this.$store.state.topMenu.moduleList.map(module => {
+        const setting = this.settings.find(item => item.group === module.moduleId);
+        return {
+          ...module,
+          isDefault: setting?.isDefault || 0,
+          defaultPage: setting?.defaultPage || '',
+          homepageGroups: this.getHomepageGroups(module)
+        };
+      });
+    },
+    // 读取当前单选值，已选项再次点击时由 TsFormRadio 清空。
+    defaultModule() {
+      return this.currentModuleList.find(module => module.isDefault)?.moduleId || '';
+    },
+    // 全局与自定义模式支持随界面语言切换。
+    settingsModes() {
+      return [
+        { value: 'global', text: this.$t('term.framework.personalization.useglobalsettings') },
+        { value: 'custom', text: this.$t('page.custom') }
+      ];
+    },
+    // 模块首页与登录模块分别设置。
+    theadList() {
+      return [
+        { title: this.$t('page.module'), key: 'moduleName', width: 180 },
+        { title: this.$t('term.framework.personalization.modulehomepage'), key: 'defaultPage' }
+      ];
     }
   }
 };
@@ -210,76 +254,101 @@ export default {
 
 <style lang="less" scoped>
 @import (reference) '~@/resources/assets/css/variable.less';
-  .defaultpage-manage {
-    padding-bottom: 30px;
-    .title {
-      margin: 16px 0 8px;
-      font-size: 13px;
-      font-weight: normal;
+
+.module-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.module-heading {
+  margin: 16px 0 8px;
+}
+
+.module-list {
+  padding-inline-end: 8px;
+
+  ::v-deep .ivu-radio-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, min(128px, 100%));
+    gap: 16px;
+  }
+
+  ::v-deep .ivu-radio-wrapper {
+    position: relative;
+    border: 1px solid var(--border-color, @border-color-base);
+    border-radius: 2px;
+    margin: 0;
+    white-space: normal;
+    transition: box-shadow 0.2s ease-out;
+
+    &:hover:not(.ivu-radio-wrapper-disabled) {
+      box-shadow: 0 5px 10px @default-boxshadow-bolck;
     }
-    .module-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, 128px);
-      gap: 16px;
-      .module {
-        height: 84px;
-        border-radius: 2px;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        user-select: none;
-        transition: box-shadow 0.2s ease-out;
-        .module-icon {
-          width: 40px;
-          height: 44px;
-          overflow: hidden;
-          text-align: center;
-          background-size: auto 44px;
-          background-position: center center;
-        }
-        .module-name {
-          max-width: 100%;
-        }
-        .module-check {
-          display: none;
-        }
-        &.module-default {
-          background-color: fade(@default-primary-color, 10%);
-          position: relative;
-          .module-check {
-            content: '';
-            position: absolute;
-            top: 2px;
-            left: 97%;
-            transform: translate(-50%, -50%);
-            display: block;
-            width: 24px;
-            height: 24px;
-            line-height: 24px;
-            text-align: center;
-            border-radius: 50%;
-            color: @default-blockbg;
-            background-color: @default-primary-color;
-          }
-        }
-      }
+
+    .ivu-radio {
+      position: absolute;
+      opacity: 0;
+    }
+
+    // 让单选组件的文案容器填满卡片，避免行内布局额外占用一行。
+    > span:not(.ivu-radio) {
+      display: block;
+      margin: 0;
+    }
+
+    &:has(input:focus-visible) {
+      outline: 2px solid var(--primary-color, @default-primary-color);
     }
   }
-  .menu-select {
-    width: 381px;
-    .menu-option {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      .menu-name {
-        margin-left: 10px;
-      }
-    }
-    .ivu-select-dropdown {
-      margin-left: -1px;
-      width: 382px;
-    }
+}
+
+.module-card {
+  height: 82px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+
+  &.module-card-selected {
+    background-color: var(--primary-grey, @default-primary-grey);
   }
+}
+
+.module-icon {
+  flex: 0 0 44px;
+  width: 40px;
+  background: center / auto 44px no-repeat;
+}
+
+.module-name {
+  max-width: 100%;
+}
+
+.module-check {
+  position: absolute;
+  z-index: 1;
+  top: -10px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  text-align: center;
+  font-size: 16px;
+  line-height: 24px;
+  pointer-events: none;
+  color: @white;
+  background: var(--primary-color, @default-primary-color);
+}
+
+.module-homepages {
+  margin-top: 16px;
+}
+
+.menu-select {
+  max-width: 320px;
+}
 </style>

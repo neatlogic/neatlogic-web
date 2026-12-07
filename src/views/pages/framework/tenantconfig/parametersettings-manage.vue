@@ -234,32 +234,13 @@ export default {
 };
 </script>
 <style lang="less" scoped>
+@import (reference) './settings-section-index.less';
+
 .tenantconfig-module-index {
-  height: 100%;
-  padding: 8px 0;
+  .settings-section-index();
 
   .module-index-item {
-    padding: 8px 12px;
-    line-height: 18px;
-    cursor: pointer;
-
-    &:hover {
-      background: rgba(0, 0, 0, 0.04);
-    }
-
-    &.is-active {
-      border-left: 3px solid var(--primary-color);
-      background: rgba(0, 0, 0, 0.04);
-      padding-left: 9px;
-
-      .module-index-name {
-        color: var(--primary-color);
-      }
-    }
-  }
-
-  .module-index-name {
-    font-weight: 500;
+    .settings-section-item();
   }
 
   .module-index-meta {

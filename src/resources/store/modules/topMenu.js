@@ -1,5 +1,6 @@
 import commonApi from '@/resources/api/common';
 import commonStore from '@/resources/store/index.js';
+import { getCurrentPageUser } from '@/resources/store/action';
 import { getRouterConfig, geRouterMenuTypeList } from '@/resources/import/router-config.js';
 import { $t } from '@/resources/init.js';
 
@@ -47,7 +48,7 @@ const actions = {
     let moduleList = [];
     let userAuthList = [];
     state.gettingModuleList = commonApi.getModuleList();
-    const userRes = await commonApi.getCurrentUser();
+    const userRes = await getCurrentPageUser();
     const res = await state.gettingModuleList;
     let showModuleList = null; //可以显示的模块，如果不是单独命令行的就默认null全部需要展示，如果有单独配置的获取配置
     if (GLOBAL_PAGELIST && JSON.parse(GLOBAL_PAGELIST)) {

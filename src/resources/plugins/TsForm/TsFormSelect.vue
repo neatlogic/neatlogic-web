@@ -973,9 +973,9 @@ export default {
         this.$set(item, '_isHidden', false);
         const currentItemText = item[this.liHtml];
         if (query) {
-          // let newtext = item[this.liHtml].replace(new RegExp('(' + query + ')', 'ig'), '<b class="text-primary">$1</b>');
-          // 匹配关键字并高亮显示
-          let newtext = currentItemText.replace(new RegExp('(' + query + ')', 'ig'), ',$1,');
+          // 按字面量高亮，兼容 UTC 偏移中的加号及其他正则特殊字符。
+          const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          let newtext = currentItemText.replace(new RegExp('(' + escapedQuery + ')', 'ig'), ',$1,');
           const textParts = newtext.split(','); // 分割文本以准备高亮处理
           if (textParts.length > 1) {
             // 如果分割后有多个部分，说明存在关键字需要高亮

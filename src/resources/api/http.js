@@ -4,6 +4,7 @@ import ViewUI from 'neatlogic-ui/iview/index.js';
 import utils from '@/resources/assets/js/util';
 import { $t } from '@/resources/init.js';
 import store from '@/resources/store';
+import { ensureRequestTimezone, timezonePageIsStale } from '@/resources/assets/js/userTimezone';
 
 Vue.prototype.$axios = axios;
 const tip = ({desc, onClose, name, title, type = 'error', duration = 4.5, errorDetail = ''}) => {
@@ -144,21 +145,23 @@ const toResetPassword = () => {
   store.commit('setPwdRedirected', true);
   location.replace(url);
 };
-//调用接口
-instance.interceptors.request.use(config => {
+// 已确认账号的请求仅在时区 Cookie 缺失或无效时补齐。
+instance.interceptors.request.use(async config => {
   //暂时不能放这，后面考虑路由策略
   //console.log(document.visibilityState);
   // if (document.visibilityState !== 'visible') {
   //   // 如果不在浏览器当前tab，tab中的页面无法发送请求
   //   return Promise.reject(new Error('Tab is not active'));
   // }
-  // 每次调用接口时，将浏览器偏移量写为后端可解析的 ±HH:mm。
-  const offset = new Date().getTimezoneOffset();
-  const sign = offset <= 0 ? '+' : '-';
-  const hours = String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0');
-  const minutes = String(Math.abs(offset) % 60).padStart(2, '0');
-  utils.removeCookie('neatlogic_timezone');
-  utils.setCookie('neatlogic_timezone', `${sign}${hours}:${minutes}`);
+  if (!config.skipTimezoneCookie) {
+    // 先拦下旧页面已经生成的业务参数，避免带着另一标签页的新 Cookie 发出。
+    if (timezonePageIsStale()) throw new axios.CanceledError();
+    const pending = ensureRequestTimezone();
+    if (pending) {
+      await pending;
+      if (timezonePageIsStale()) throw new axios.CanceledError();
+    }
+  }
   if (config.method === 'post' && config.contentType != 'multipart/form-data') {
     config.data = JSON.stringify(config.data || {});
   }
@@ -181,6 +184,7 @@ instance.interceptors.response.use(
     return Promise.resolve(res);
   },
   error => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     if (error && error.response) {
       if (error.response.config && error.response.config.headers.unConsole) {
         //请求时多携带{unConsole: 1}默认为异常不需要用通用类的异常抛出

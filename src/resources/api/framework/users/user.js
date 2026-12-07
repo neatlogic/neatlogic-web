@@ -70,8 +70,8 @@ export default {
   saveProfile(data) {
     return axios.post('/api/rest/user/profile/save', data);
   },
-  //保存默认模块和模块默认页
-  saveDefaultPage(data) {
+  // 保存当前账号的个性化偏好。
+  saveUserSetting(data) {
     return axios.post('/api/rest/user/data/save', data);
   },
   //获取用户授权代理
