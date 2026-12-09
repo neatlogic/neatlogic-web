@@ -16,9 +16,9 @@ const database = {
   testDatabaseById(params) {
     return axios.post('/api/rest/database/test', params);
   },
-  // 查询使用独立等待上限，业务及校验错误在弹框内展示，其他错误沿用全局处理。
+  // 最多十条查询顺序执行，独立等待上限为 360 秒；错误仍沿用现有局部业务处理。
   queryDatabase(params) {
-    return axios.post('/api/rest/database/query', params, { timeout: 60000, localBusinessError: true });
+    return axios.post('/api/rest/database/query', params, { timeout: 360000, localBusinessError: true });
   }
 };
 
