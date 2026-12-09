@@ -1,9 +1,23 @@
 <template>
   <div>
-    <div class="mb-md">
-      <span class="cursor tsfont-plus" @click="editSubscribe()">{{ $t('term.framework.subscribe') }}</span>
+    <div class="mb-md action-group">
+      <div class="action-item">
+        <span class="cursor tsfont-plus" @click="editSubscribe()">{{ $t('term.framework.subscribe') }}</span>
+      </div>
+      <div class="action-item">
+        <a href="#" @click.prevent="openNodeDialog()">{{ $t('term.framework.mqnode.settings') }}</a>
+        <span v-if="excludedNodeCount != null" class="ml-sm text-grey">
+          {{ excludedNodeCount ? $t('term.framework.mqnode.excludedcount', { count: excludedNodeCount }) : $t('term.framework.mqnode.allparticipate') }}
+        </span>
+      </div>
     </div>
-    <TsTable v-if="subscribeData" v-bind="subscribeData" :theadList="theadList">
+    <TsTable
+      v-if="subscribeData"
+      v-bind="subscribeData"
+      :theadList="theadList"
+      @changeCurrent="searchSubscribe"
+      @changePageSize="changePageSize"
+    >
       <template v-slot:handlerName="{ row }">
         <span>{{ row.handlerName }}</span>
         <span>
@@ -26,17 +40,16 @@
         <span v-if="row.isEmbed">{{ $t('term.framework.systemsubscribe') }}</span>
         <span v-else>{{ $t('term.framework.customsubscribe') }}</span>
       </template>
-      <template slot="error" slot-scope="{ row }">
-        <Poptip
-          v-if="row.error"
-          transfer
-          word-wrap
-          trigger="hover"
-          width="300"
-          :content="row.error"
+      <template v-slot:unresolvedNodeCount="{ row }">
+        <a
+          v-if="row.unresolvedNodeCount"
+          href="#"
+          class="text-error"
+          @click.prevent="openNodeDialog(row)"
         >
-          <span class="text-error tsfont-warning-o" style="cursor: help"></span>
-        </Poptip>
+          {{ $t('term.framework.mqnode.unresolvednodes', { count: row.unresolvedNodeCount }) }}
+        </a>
+        <span v-else>-</span>
       </template>
       <template slot="action" slot-scope="{ row }">
         <div class="tstable-action">
@@ -58,6 +71,11 @@
       </template>
     </TsTable>
     <SubscribeEdit v-if="isEditShow" :id="currentSubscribeId" @close="close"></SubscribeEdit>
+    <SubscribeNodeDialog
+      v-if="isNodeDialogShow"
+      :subscription="diagnosticSubscription"
+      @close="closeNodeDialog"
+    ></SubscribeNodeDialog>
   </div>
 </template>
 <script>
@@ -66,13 +84,17 @@ export default {
   components: {
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
     TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch'),
-    SubscribeEdit: () => import('./mq-subscribe-edit.vue')
+    SubscribeEdit: () => import('./mq-subscribe-edit.vue'),
+    SubscribeNodeDialog: () => import('./mq-subscribe-node-dialog.vue')
   },
   props: {},
   data() {
     return {
       isEditShow: false,
       currentSubscribeId: null,
+      isNodeDialogShow: false,
+      diagnosticSubscription: null,
+      excludedNodeCount: null,
       searchParam: {},
       subscribeData: {},
       theadList: [
@@ -83,8 +105,8 @@ export default {
         { key: 'topicLabel', title: this.$t('page.theme') },
         { key: 'type', title: this.$t('page.type') },
         { key: 'handlerName', title: this.$t('term.framework.mqhandler') },
-        { key: 'isActive', title: this.$t('page.enable') },
-        { key: 'error', title: this.$t('page.exception') },
+        { key: 'isActive', title: this.$t('page.isactive') },
+        { key: 'unresolvedNodeCount', title: this.$t('page.exception') },
         /*{ key: 'isDurable', title: this.$t('term.framework.isdurable') },*/
         { key: 'description', title: this.$t('page.explain') },
         { key: 'action' }
@@ -96,6 +118,7 @@ export default {
   beforeMount() {},
   mounted() {
     this.searchSubscribe();
+    this.loadNodeSummary();
   },
   beforeUpdate() {},
   updated() {},
@@ -104,6 +127,29 @@ export default {
   beforeDestroy() {},
   destroyed() {},
   methods: {
+    loadNodeSummary() {
+      this.$api.framework.mq.getSubscribeNodePolicy().then(res => {
+        this.excludedNodeCount = res.Return.tbodyList.filter(node => node.isExcluded === 1).length;
+      }).catch(() => {
+        this.excludedNodeCount = null;
+      });
+    },
+    openNodeDialog(subscription) {
+      this.diagnosticSubscription = subscription || null;
+      this.isNodeDialogShow = true;
+    },
+    closeNodeDialog(saved) {
+      this.isNodeDialogShow = false;
+      this.diagnosticSubscription = null;
+      if (saved) {
+        this.loadNodeSummary();
+        this.searchSubscribe();
+      }
+    },
+    changePageSize(pageSize) {
+      this.searchParam.pageSize = pageSize;
+      this.searchSubscribe(1);
+    },
     healthCheck(row) {
       this.$api.framework.mq.healthCheck(row.id).then(res => {
         const healthcheckResultList = res.Return;

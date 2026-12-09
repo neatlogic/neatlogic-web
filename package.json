@@ -133,6 +133,20 @@
     "less-loader": "^11.1.0",
     "regenerator-runtime": "^0.14.1"
   },
+  "overrides": {
+    "@antv/g": "6.1.28",
+    "@antv/g6": {
+      "@antv/g-canvas": "2.0.48",
+      "@antv/g-plugin-dragndrop": "2.0.38"
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "@antv/g": "6.1.28",
+      "@antv/g6>@antv/g-canvas": "2.0.48",
+      "@antv/g6>@antv/g-plugin-dragndrop": "2.0.38"
+    }
+  },
   "resolutions": {
     "@hpcc-js/wasm": "2.20.0"
   }

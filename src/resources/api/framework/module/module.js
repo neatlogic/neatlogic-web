@@ -1,8 +1,8 @@
 import axios from '@/resources/api/http';
 
 const module = {
-  searchModule() {
-    return axios.get('/api/rest/module/search', {});
+  searchModule(params) {
+    return axios.get('/api/rest/module/search', { params });
   },
   searchVersionLogList(params) {
     // 查询变更版本日志列表接口

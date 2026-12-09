@@ -30,14 +30,29 @@
                 :hideAction="false"
                 :showPager="false"
                 :showTotal="false"
+                keyName="id"
                 height="auto"
               >
                 <template v-slot:name="{ row: module }">
-                  <span class="cursor-pointer text-href" :class="{ 'tsfont-plugin': module.hasInitialData }" @click.stop="openVersionLogDialog(module)">{{ module.name }}</span>
+                  <span
+                    v-if="!module.commercialExtension || module.changelogVersion"
+                    class="cursor-pointer text-href"
+                    :class="{ 'tsfont-plugin': module.hasInitialData }"
+                    @click.stop="openVersionLogDialog(module)"
+                  >{{ module.name }}</span>
+                  <span v-else>{{ module.name }}</span>
                   <span class="text-grey ml-xs">({{ module.id }})</span>
+                  <Tag v-if="module.commercial" class="ml-xs">{{ $t('term.framework.commercialmodule') }}</Tag>
                 </template>
                 <template v-slot:version="{ row: module }">
                   <span>{{ module.version || '-' }}</span>
+                  <Button
+                    v-if="module.versionDetails?.length"
+                    type="text"
+                    size="small"
+                    class="text-href"
+                    @click.stop="webVersionDetails = module.versionDetails"
+                  >{{ $t('page.detail') }}</Button>
                 </template>
                 <template v-slot:changelogVersion="{ row: module }">
                   <span>{{ module.changelogVersion || '-' }}</span>
@@ -46,7 +61,7 @@
                   <span>{{ formatDate(module.lastModified) }}</span>
                 </template>
                 <template v-slot:action="{ row: module }">
-                  <div class="tstable-action">
+                  <div v-if="!module.commercialExtension || module.changelogVersion" class="tstable-action">
                     <ul class="tstable-action-ul">
                       <li class="tsfont-history" @click.stop="openVersionLogDialog(module)">{{ $t('term.framework.versionlog') }}</li>
                       <li v-if="module.hasInitialData" class="tsfont-download" @click.stop="exportData(module)">{{ $t('page.exportinitdata') }}</li>
@@ -63,6 +78,27 @@
         </TsTable>
       </template>
     </TsContain>
+    <TsDialog
+      v-if="webVersionDetails.length"
+      :isShow="true"
+      :hasFooter="false"
+      :title="$t('term.framework.frontendversiondetails')"
+      type="slider"
+      width="medium"
+      @on-close="webVersionDetails = []"
+    >
+      <TsTable
+        :theadList="webVersionTheadList"
+        :tbodyList="webVersionDetails"
+        :showPager="false"
+        :showTotal="false"
+        keyName="moduleId"
+      >
+        <template v-slot:commitId="{ row }">
+          <code>{{ row.commitId }}</code>
+        </template>
+      </TsTable>
+    </TsDialog>
     <ModuleImportDialog v-if="isImportDialogShow" :moduleId="currentModuleId" @close="closeImportDialog"></ModuleImportDialog>
     <VersionLogDialog v-if="isShowVersionLogDialog" :moduleId="currentModuleId" @close="closeVersionLogDialog"></VersionLogDialog>
     <ModuleSettingDialog
@@ -92,6 +128,7 @@ export default {
       isSettingDialogShow: false,
       currentModuleId: '',
       moduleGroupList: [],
+      webVersionDetails: [],
       moduleManageConfig: {}
     };
   },
@@ -112,7 +149,7 @@ export default {
       await Promise.all([this.getModuleManageSetting(), this.getModuleList()]);
     },
     getModuleList() {
-      return this.$api.framework.module.searchModule().then(res => {
+      return this.$api.framework.module.searchModule({ includeCommercial: true }).then(res => {
         const moduleGroupList = res.Return || [];
         //补充前端版本和最后修改时间
         return fetch('/version.md')
@@ -127,7 +164,7 @@ export default {
                 {id: 'web',
                   name: this.$t('term.framework.frontend'),
                   lastModified: data.fcd,
-                  version: data.version
+                  ...this.formatWebVersion(data.version)
                 }
               ]
             });
@@ -137,6 +174,27 @@ export default {
             this.moduleGroupList = moduleGroupList;
           });
       });
+    },
+    // 兼容构建版本清单和旧版的单一版本字符串。
+    formatWebVersion(value) {
+      let versions = value;
+      if (typeof value === 'string') {
+        try {
+          versions = JSON.parse(value);
+        } catch {
+          return { version: value };
+        }
+      }
+      if (!versions || typeof versions !== 'object' || Array.isArray(versions)) {
+        return { version: typeof value === 'string' ? value : '' };
+      }
+      const versionDetails = Object.entries(versions)
+        .filter(([, commitId]) => typeof commitId === 'string' && commitId)
+        .map(([moduleId, commitId]) => ({ moduleId, commitId }));
+      return {
+        version: versionDetails.find(item => item.moduleId === 'web')?.commitId,
+        versionDetails
+      };
     },
     getModuleManageSetting() {
       return this.$api.framework.module.getModuleManageSetting().then(res => {
@@ -189,6 +247,12 @@ export default {
   },
   filter: {},
   computed: {
+    webVersionTheadList() {
+      return [
+        { key: 'moduleId', title: this.$t('page.module') },
+        { key: 'commitId', title: this.$t('page.commitid') }
+      ];
+    },
     groupTheadList() {
       return [
         { key: 'groupName', title: this.$t('page.group'), width: 240 },

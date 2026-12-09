@@ -131,14 +131,32 @@
               <div class="middle-block">
                 <div v-if="showContent === 'main'">
                   <Card :bordered="false" dis-hover>
-                    <div slot="title" class="card-top" style="position: relative">
-                      <div class="title text-grey">
+                    <div slot="title" class="card-top flex-between align-start">
+                      <div class="title text-grey text-word-break">
                         <span :class="ciEntityData.ciIcon" class="mr-md"></span>
                         {{ ciEntityData.name }}
                         <sup style="font-weight: normal" class="fz10">{{ ciEntityData.ciLabel }}({{ ciEntityData.ciName }})</sup>
                       </div>
-                      <div v-if="ciEntityData.tagList && ciEntityData.tagList.length > 0" style="position: absolute; right: 0px; top: 0px">
-                        <Tag v-for="(tag, tindex) in ciEntityData.tagList" :key="tindex">{{ tag.tagName }}</Tag>
+                      <div v-if="(ciEntityData.groupList && ciEntityData.groupList.length) || (ciEntityData.tagList && ciEntityData.tagList.length)" class="card-meta">
+                        <div v-if="ciEntityData.groupList && ciEntityData.groupList.length" class="ci-group-row">
+                          <span class="mr-sm text-grey"><i class="tsfont-team mr-xs" aria-hidden="true"></i>{{ $t('term.cmdb.belonggroup') }}</span>
+                          <div>
+                            <Tag
+                              v-for="group in ciEntityData.groupList"
+                              :key="group.id"
+                              :title="group.name"
+                              class="card-meta-tag"
+                            ><span class="overflow">{{ group.name }}</span></Tag>
+                          </div>
+                        </div>
+                        <div v-if="ciEntityData.tagList && ciEntityData.tagList.length" class="text-right">
+                          <Tag
+                            v-for="(tag, tindex) in ciEntityData.tagList"
+                            :key="tindex"
+                            :title="tag.tagName"
+                            class="card-meta-tag"
+                          ><span class="overflow">{{ tag.tagName }}</span></Tag>
+                        </div>
                       </div>
                     </div>
                     <div>
@@ -470,7 +488,7 @@ export default {
       if (this.ciEntityId) {
         this.isLoading = true;
         await this.$api.cmdb.cientity
-          .getCiEntityById(this.ciId, this.ciEntityId, true, true, true)
+          .getCiEntityById(this.ciId, this.ciEntityId, true, true, true, null, true)
           .then(res => {
             this.ciEntityData = res.Return;
             if (this.ciEntityData.isVirtual) {
@@ -675,9 +693,29 @@ export default {
   padding: 1px 5px;
 }
 .card-top {
+  flex-wrap: wrap;
+  gap: @space-xs @space-md;
   .title {
+    flex: 1 1 12em;
+    min-width: 0;
     font-size: 16px;
     font-weight: bold;
+    line-height: 26px;
+  }
+  .card-meta {
+    max-width: min(100%, 360px);
+    margin-left: auto;
+  }
+  .ci-group-row {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    line-height: 26px;
+  }
+  .card-meta-tag {
+    max-width: calc(100% - 6px);
+    ::v-deep .ivu-tag-text {
+      max-width: 100%;
+    }
   }
   .group {
     display: flex;

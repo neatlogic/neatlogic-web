@@ -62,7 +62,7 @@ const cientity = {
   getCiEntityData(ciEntityId) {
     return axios.post('/api/rest/cmdb/cientity/getdata', { ciEntityId }, { headers: { unConsole: 1 } });
   },
-  getCiEntityById(ciId, ciEntityId, needAction, limitRelEntity, limitAttrEntity, showAttrRelList) {
+  getCiEntityById(ciId, ciEntityId, needAction, limitRelEntity, limitAttrEntity, showAttrRelList, needGroupList) {
     const param = {};
     param.ciId = ciId;
     param.ciEntityId = ciEntityId;
@@ -76,6 +76,9 @@ const cientity = {
     //按需返回属性或关系，格式是attr_xxx,relfrom_xxx或relto_xxx
     if (showAttrRelList) {
       param.showAttrRelList = showAttrRelList;
+    }
+    if (needGroupList) {
+      param.needGroupList = true;
     }
     return axios.post('/api/rest/cmdb/cientity/get', param);
   },

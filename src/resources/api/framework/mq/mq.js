@@ -40,6 +40,15 @@ const mq = {
   testTopic(param) {
     return axios.post('/api/rest/mq/topic/test', param);
   },
+  getSubscribeNodePolicy() {
+    return axios.post('/api/rest/mq/subscribe/nodepolicy/get', {});
+  },
+  saveSubscribeNodePolicy(changeList) {
+    return axios.post('/api/rest/mq/subscribe/nodepolicy/save', { changeList });
+  },
+  searchSubscribeNodeDiagnostic(params) {
+    return axios.post('/api/rest/mq/subscribe/nodediagnostic/search', params);
+  },
   healthCheck(id) {
     return axios.post('/api/rest/mq/subscribe/healthcheck', { id: id });
   }
