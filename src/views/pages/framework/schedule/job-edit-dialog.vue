@@ -137,7 +137,7 @@ export default {
           transfer: true,
           label: this.$t('term.autoexec.jobmodule'),
           validateList: ['required'],
-          url: '/api/rest/job/class/search', //通过url获取数据
+          dynamicUrl: '/api/rest/job/class/search',
           valueName: 'className', //option渲染值
           textName: 'name', //text渲染值
           rootName: 'tbodyList',
