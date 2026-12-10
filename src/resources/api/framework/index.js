@@ -1,4 +1,5 @@
 //api接口的出口
+// 数据源 API 由 tenant 模块注册，公共框架不再保留旧入口。
 import role from './users/role'; //角色管理
 import user from './users/user'; //用户管理、个人设置
 import auth from './users/auth'; //权限
@@ -24,7 +25,6 @@ import mq from './mq/mq';//消息队列
 import fulltextindex from './fulltextindex/fulltextindex';//全局检索
 import healthcheck from './healthcheck/healthcheck';//健康检查
 import datawarehouse from './datawarehouse/datawarehouse';//数据仓库
-import database from './database/database';//数据库
 import theme from './theme/theme';//主题定制
 import auditconfig from './auditconfig/auditconfig';//审计配置
 import file from './file/file';//附件管理
@@ -66,7 +66,6 @@ export default {
   runner,
   healthcheck,
   datawarehouse,
-  database,
   auditconfig,
   file,
   module,
