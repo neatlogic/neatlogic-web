@@ -28,15 +28,20 @@
     <div ref="sqlContentContainer" @mouseup="handleLogSelection">
       <TsCodemirror :value="content" :is-read-only="true"></TsCodemirror>
     </div>
-    <LogAiSelection ref="logAiSelection" :logContext="buildLogAiContext()"></LogAiSelection>
+    <component
+      :is="logAiSelectionComponent"
+      v-if="logAiSelectionComponent"
+      ref="logAiSelection"
+      :logContext="buildLogAiContext()"
+    ></component>
   </div>
 </template>
 <script>
 import download from '@/resources/directives/download.js';
+import ImportComponent from '@/views/components/import-component.js';
 export default {
   name: '',
   components: {
-    LogAiSelection: () => import('./log-ai-selection.vue'),
     TsCodemirror: () => import('@/resources/plugins/TsCodemirror/TsCodemirror.vue')
   },
   directives: { download },
@@ -134,6 +139,10 @@ export default {
     }
   },
   computed: {
+    // 商业模块注册选区组件后，才挂载日志 AI 入口。
+    logAiSelectionComponent() {
+      return ImportComponent.autoexecLogAiSelection;
+    },
     downloadConfig() {
       return {
         url: '/api/binary/autoexec/job/phase/node/sql/file/download',
