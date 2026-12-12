@@ -3933,6 +3933,7 @@
     "resourcetypenotsetinspecttooltiptarget": "Resource type {target} is not configured with an inspection tool and cannot be inspected."
   },
   "rdm": {
+    "configureinproject": "Configure in the project",
     "eventauditviewmissing": "No audit viewer is registered for this plugin",
     "eventauditmatched": "Condition result",
     "eventauditmatchedyes": "Matched",
@@ -4036,6 +4037,10 @@
     "application": "Application",
     "switchpolicyresetconfirm": "Switching policies will reset the current trigger timing and template parameter mappings. Continue?",
     "globalpolicynotconfiguredtip": "No global default policy is configured. After saving the inherited setting, notifications will not be sent until a global default policy is configured, at which point it will take effect automatically.",
+    "templatenotificationdetaildesc": "These settings apply when you create a project. Editing the template does not change existing projects.",
+    "templatecustompolicydesc": "New projects reference the selected policy. Changes to the policy itself affect every project that uses it.",
+    "invalidnotifyattr": "The custom attribute “{attr}” mapped to notification parameter “{param}” is missing or disabled. Select another attribute or remove the mapping.",
+    "clearnotifymapping": "Remove mapping",
     "notifypolicyinvalid": "The notification policy does not exist or is no longer valid. Select another policy or refresh and try again.",
     "policynotconfigured": "Not Configured",
     "selectnotifypolicy": "Select Notification Policy",
@@ -4183,6 +4188,7 @@
     "createcopy": "Create Copy",
     "useoriginaldesc": "Use Original: After association, the target record is referenced directly. When the target record changes, the associated content changes as well.",
     "createcopydesc": "Create Copy: Create a snapshot copy during association. Later changes to the original will not affect associated records automatically. The copy is deleted when it is unlinked.",
+    "templatetargetappdisabled": "The target application is disabled in this template. Enable it to use or edit the saved relationship settings.",
     "targetappdisabled": "The target application is not enabled in the current project and cannot be configured.",
     "relationsetting": "Relation Settings",
     "storyreltestcase": "Requirement-Related Test Cases",

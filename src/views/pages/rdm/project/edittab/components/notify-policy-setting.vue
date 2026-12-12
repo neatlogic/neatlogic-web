@@ -73,17 +73,27 @@
         {{ $t('term.rdm.notifypolicyinvalid') }}
       </Alert>
 
+      <Alert
+        v-for="item in invalidMappings"
+        :key="item.name"
+        class="mt-md"
+        type="error"
+        show-icon
+      >
+        {{ $t('term.rdm.invalidnotifyattr', { param: item.name, attr: item.value }) }}
+        <span class="text-action ml-sm" @click="clearMapping(item.name)">{{ $t('term.rdm.clearnotifymapping') }}</span>
+      </Alert>
       <div v-if="canShowDetails" class="notification-detail mt-lg">
         <div class="text-title">{{ $t('term.rdm.notificationdetails') }}</div>
         <div v-if="policySource === 0" class="text-tip mt-xs">
-          {{ $t('term.rdm.localnotificationdetaildesc', { target: currentTargetName }) }}
+          {{ templateTarget ? $t('term.rdm.templatenotificationdetaildesc') : $t('term.rdm.localnotificationdetaildesc', { target: currentTargetName }) }}
         </div>
         <Tabs v-model="currentTab" class="mt-sm" :animated="false">
           <TabPane :label="$t('term.rdm.triggertiming')" name="trigger">
             <div v-if="triggerList.length" class="trigger-list pt-md">
               <div v-for="item in triggerList" :key="item.trigger" class="trigger-row mb-sm">
                 <span>{{ item.triggerName }}</span>
-                <TsFormSwitch v-model="item.enabled" width="40px"></TsFormSwitch>
+                <TsFormSwitch v-model="item.enabled" width="40px" @change="updateTrigger(item)"></TsFormSwitch>
               </div>
             </div>
             <NoData v-else></NoData>
@@ -96,22 +106,28 @@
                   v-if="targetType === 'app'"
                   v-model="item.mappingValue"
                   :dataList="customAttrList"
-                  valueName="uuid"
+                  :valueName="templateTarget ? 'name' : 'uuid'"
                   textName="displayName"
                   :placeholder="$t('form.placeholder.pleaseselect', { target: $t('term.rdm.customattribute') })"
                   filterable
                   clearable
                   transfer
                   border="border"
+                  @change="updateMapping(item)"
                 ></TsFormSelect>
-                <TsFormInput v-else v-model="item.mappingValue" border="border"></TsFormInput>
+                <TsFormInput
+                  v-else
+                  v-model="item.mappingValue"
+                  border="border"
+                  @change="updateMapping(item)"
+                ></TsFormInput>
               </div>
             </div>
             <NoData v-else></NoData>
           </TabPane>
         </Tabs>
       </div>
-      <div class="mt-md">
+      <div v-if="!templateTarget" class="mt-md">
         <Button type="primary" :disabled="isSaveDisabled" @click="save">{{ $t('page.save') }}</Button>
       </div>
     </div>
@@ -129,7 +145,8 @@ export default {
   },
   props: {
     targetType: { type: String, required: true },
-    targetId: { type: Number, required: true }
+    targetId: { type: Number },
+    templateTarget: { type: Object }
   },
   data() {
     return {
@@ -144,17 +161,7 @@ export default {
       policyDetailRequestSeq: 0,
       triggerList: [],
       customParamList: [],
-      customAttrList: [],
-      policySelectConfig: {
-        dynamicUrl: '/api/rest/notify/policy/search',
-        filterable: true,
-        transfer: true,
-        border: 'border',
-        valueName: 'id',
-        textName: 'name',
-        rootName: 'tbodyList',
-        params: { handler: '' }
-      }
+      projectAttrList: []
     };
   },
   created() {
@@ -163,27 +170,32 @@ export default {
   },
   methods: {
     loadCustomAttrList() {
-      this.customAttrList = [];
-      if (this.targetType !== 'app' || !this.targetId) {
+      this.projectAttrList = [];
+      if (this.templateTarget || this.targetType !== 'app' || !this.targetId) {
         return;
       }
       this.$api.rdm.app.searchAppAttr({ appId: this.targetId, isActive: 1 }).then(res => {
-        const attrList = res.Return || [];
-        this.customAttrList = attrList.filter(item => item.isPrivate === 0).map(item => {
-          return Object.assign({}, item, { displayName: item.label + ' (' + item.name + ')' });
-        });
+        this.projectAttrList = res.Return || [];
       });
     },
+    // 模板仅请求分类元数据，编辑值始终以当前页面草稿为准。
     loadConfig() {
       this.loadingShow = true;
-      return this.$api.rdm.app.getNotifyPolicyConfig({ targetType: this.targetType, targetId: this.targetId }).then(res => {
-        this.config = res.Return || {};
-        if (this.config.isCustom !== 1) {
-          this.$set(this.config, 'isCustom', 0);
-        }
+      const request = this.templateTarget
+        ? this.$api.rdm.projecttemplate.getNotifyPolicyConfig({ targetType: this.targetType, appType: this.templateTarget.appType })
+        : this.$api.rdm.app.getNotifyPolicyConfig({ targetType: this.targetType, targetId: this.targetId });
+      return request.then(res => {
+        // 只从草稿读取可编辑字段。预置缺失字段后整体赋值，确保 Vue 能追踪后续选择。
+        const config = this.templateTarget?.config?.notifyPolicyConfig || res.Return || {};
+        this.config = {
+          ...res.Return,
+          isCustom: config.isCustom === 1 ? 1 : 0,
+          policyId: config.policyId || null,
+          excludeTriggerList: config.excludeTriggerList || [],
+          paramMappingList: config.paramMappingList || []
+        };
         this.policySource = this.config.isCustom;
         this.selectedPolicyId = this.config.policyId || null;
-        this.policySelectConfig.params.handler = this.config.handler;
         return this.loadPolicyDetail();
       }).finally(() => {
         this.loadingShow = false;
@@ -202,7 +214,7 @@ export default {
         if (requestSeq !== this.policyDetailRequestSeq) {
           return true;
         }
-        if (res.Status !== 'OK' || !res.Return) {
+        if (res.Status !== 'OK' || !res.Return || (res.Return.handler && res.Return.handler !== this.config.handler)) {
           this.policyDetailStatus = 'invalid';
           return false;
         }
@@ -283,11 +295,45 @@ export default {
         applyChange();
       }
     },
+    // 只在用户变更时写入模板，不将策略元数据、项目 ID 或属性 UUID 保存到模板中。
+    updateDraft() {
+      if (!this.templateTarget) return;
+      if (!this.templateTarget.config) this.$set(this.templateTarget, 'config', {});
+      const { isCustom, policyId, excludeTriggerList, paramMappingList } = this.config;
+      this.$set(this.templateTarget.config, 'notifyPolicyConfig', {
+        isCustom, policyId: policyId || null, excludeTriggerList: excludeTriggerList || [], paramMappingList: paramMappingList || []
+      });
+    },
+    // 仅更新当前触发点，保留其他尚未展示的配置。
+    updateTrigger(item) {
+      if (!this.templateTarget) return;
+      const excluded = (this.config.excludeTriggerList || []).filter(trigger => trigger !== item.trigger);
+      if (!item.enabled) excluded.push(item.trigger);
+      this.$set(this.config, 'excludeTriggerList', excluded);
+      this.updateDraft();
+    },
+    // 应用参数以自定义属性的唯一标识对应，项目级参数保存常量。
+    updateMapping(item) {
+      if (!this.templateTarget) return;
+      const mappings = (this.config.paramMappingList || []).filter(mapping => mapping.name !== item.name);
+      if (item.mappingValue) {
+        mappings.push({ name: item.name, type: this.targetType === 'app' ? 'attr' : 'constant', value: item.mappingValue });
+      }
+      this.$set(this.config, 'paramMappingList', mappings);
+      this.updateDraft();
+    },
+    // 即使原属性已删除、下拉框无法显示原选项，也允许手动解除映射。
+    clearMapping(name) {
+      const item = this.customParamList.find(param => param.name === name);
+      if (item) item.mappingValue = '';
+      this.updateMapping({ name, mappingValue: '' });
+    },
     resetPersonalizedDetail() {
       this.config.excludeTriggerList = [];
       this.config.paramMappingList = [];
       this.triggerList = [];
       this.customParamList = [];
+      this.updateDraft();
     },
     confirmResetPersonalizedDetail(onConfirm, onCancel) {
       this.$createDialog({
@@ -316,6 +362,7 @@ export default {
       window.open(HOME + '/framework.html#/notifytactics-edit?id=' + this.config.policyId, '_blank');
     },
     save() {
+      if (this.templateTarget) return;
       if (this.config.isCustom === 1 && !this.config.policyId) {
         this.$Message.warning(this.$t('term.rdm.selectnotifypolicy'));
         return;
@@ -350,6 +397,33 @@ export default {
     }
   },
   computed: {
+    // 模板属性直接读取未保存的草稿，项目属性仍使用接口返回的 UUID。
+    customAttrList() {
+      const list = this.templateTarget
+        ? (this.templateTarget.config?.attrList || []).filter(item => !item.isPrivate && item.isActive === 1)
+        : this.projectAttrList.filter(item => item.isPrivate === 0);
+      return list.map(item => ({
+        ...item, displayName: item.label + ' (' + item.name + ')'
+      }));
+    },
+    // 失效属性不得静默丢弃，用户可重新选择或解除后统一保存。
+    invalidMappings() {
+      if (!this.templateTarget || this.targetType !== 'app') return [];
+      return (this.config.paramMappingList || []).filter(item => !this.customAttrList.some(attr => attr.name === item.value));
+    },
+    // 分类元数据决定可选策略，切换目标时自动更新筛选条件。
+    policySelectConfig() {
+      return {
+        dynamicUrl: '/api/rest/notify/policy/search',
+        filterable: true,
+        transfer: true,
+        border: 'border',
+        valueName: 'id',
+        textName: 'name',
+        rootName: 'tbodyList',
+        params: { handler: this.config.handler }
+      };
+    },
     policySourceList() {
       return [
         {
@@ -360,7 +434,7 @@ export default {
         {
           value: 1,
           text: this.$t('term.rdm.usecustompolicy'),
-          detail: this.$t('term.rdm.usecustompolicydesc', { target: this.currentTargetName })
+          detail: this.templateTarget ? this.$t('term.rdm.templatecustompolicydesc') : this.$t('term.rdm.usecustompolicydesc', { target: this.currentTargetName })
         }
       ];
     },
@@ -395,7 +469,7 @@ export default {
       return this.policyDetailStatus === 'loading' || this.policyDetailStatus === 'invalid';
     },
     hasPersonalizedDetail() {
-      if (this.policyDetailStatus === 'ready') {
+      if (!this.templateTarget && this.policyDetailStatus === 'ready') {
         if (this.triggerList.some(item => !item.enabled)) {
           return true;
         }

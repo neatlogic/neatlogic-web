@@ -7,7 +7,7 @@
       v-if="appType.config.attrList && appType.config.attrList.length > 0"
       :fixedHeader="false"
       :canDrag="true"
-      keyName="id"
+      keyName="uuid"
       :theadList="theadList"
       :tbodyList="appType.config.attrList"
       @updateRowSort="updateAttrList"
@@ -56,6 +56,7 @@
     <CustomAttrEdit
       v-if="isAttrShow"
       :attrData="currentAttrData"
+      :attrList="appType.config.attrList"
       :appType="appType.appType"
       :usedStatKeyList="usedStatKeyList"
       @close="closeAttr"
@@ -81,7 +82,7 @@ export default {
       theadList: [
         {
           key: 'isActive',
-          title: this.$t('page.enable')
+          title: this.$t('page.isactive')
         },
         { key: 'name', title: this.$t('page.uniquekey') },
         { key: 'label', title: this.$t('page.name') },
@@ -158,7 +159,7 @@ export default {
     },
     editAttr(attr) {
       this.isAttrShow = true;
-      this.currentAttrData = attr;
+      this.currentAttrData = this.$utils.deepClone(attr);
     },
     closeAttr(attrData) {
       this.isAttrShow = false;

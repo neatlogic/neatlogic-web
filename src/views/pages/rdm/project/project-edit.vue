@@ -107,6 +107,15 @@ export default {
     ProjectStatus: () => import('./edittab/project-status-edit.vue'),
     NotifyPolicySetting: () => import('./edittab/components/notify-policy-setting.vue')
   },
+  // 关联设置跟随侧栏启停实时变化，旧策略还需按应用 ID 回显已停用的目标。
+  provide() {
+    return {
+      getProjectApp: (type, activeOnly) => {
+        const apps = activeOnly ? this.selectedAppList : this.projectData?.appList;
+        return apps?.find(item => item.type === type);
+      }
+    };
+  },
   data() {
     return {
       projectId: null,

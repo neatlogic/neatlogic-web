@@ -4,6 +4,7 @@
       :is="appType.appType + 'Editor'"
       ref="editor"
       :appType="appType"
+      :appTypeList="appTypeList"
     ></component>
   </div>
   <div v-else><Alert>{{ $t('term.rdm.noconfig') }}</Alert></div>
@@ -17,7 +18,8 @@ export default {
     ...editor
   },
   props: {
-    appType: { type: Object }
+    appType: { type: Object },
+    appTypeList: { type: Array, default: () => [] }
   },
   data() {
     return {

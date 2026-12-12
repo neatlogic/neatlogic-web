@@ -81,6 +81,7 @@ export default {
         },
         name: {
           type: 'text',
+          disabled: !!this.attrId,
           label: this.$t('page.uniquekey'),
           maxlength: 50,
           validateList: ['required', 'char']

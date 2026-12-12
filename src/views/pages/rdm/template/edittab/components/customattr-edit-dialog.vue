@@ -51,6 +51,7 @@ export default {
   },
   props: {
     attrData: { type: Object },
+    attrList: { type: Array, required: true },
     appType: { type: String },
     usedStatKeyList: {
       type: Array,
@@ -72,6 +73,7 @@ export default {
       formConfig: {
         name: {
           type: 'text',
+          disabled: !!this.attrData.uuid,
           label: this.$t('page.uniquekey'),
           maxlength: 50,
           value: this.attrData.name,
@@ -154,6 +156,11 @@ export default {
     save() {
       const form = this.$refs['form'];
       if (form.valid()) {
+        // 内置属性和自定义属性共用同一应用的标识空间。
+        if (this.attrList.some(attr => attr.uuid !== this.attrData.uuid && attr.name.toLowerCase() === this.attrData.name.toLowerCase())) {
+          this.$Message.error(this.$t('message.cannotrepeat', { target: this.$t('page.uniquekey') }));
+          return;
+        }
         if (!this.attrData.uuid) {
           this.attrData.uuid = this.$utils.setUuid();
         }

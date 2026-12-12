@@ -1,4 +1,7 @@
 {
+  "rdm": {
+    "statusscopeconflict": "This scope conflicts with existing transitions. Remove the conflicting transitions first."
+  },
   "accordingformat": "Please enter the value in the required format",
   "addsuccess": "Added successfully",
   "allimportedsuccessfullytotaltarget": "All imported successfully, total {target} items",

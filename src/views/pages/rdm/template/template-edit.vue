@@ -23,6 +23,12 @@
     </template>
     <template v-slot:sider>
       <div style="height: calc(100vh - 205px)" class="pr-md">
+        <div class="text-title padding-xs">{{ $t('term.rdm.projectsets') }}</div>
+        <ul>
+          <li class="text-default overflow radius-sm cursor padding-xs" :class="{ 'bg-selected': currentTab === 'projectnotify' }" @click="currentTab = 'projectnotify'">
+            {{ $t('term.rdm.projectnotification') }}
+          </li>
+        </ul>
         <div class="text-title padding-xs">
           <div>{{ $t('term.rdm.appsets') }}</div>
           <div class="fz10">{{ $t('term.rdm.dragapp') }}</div>
@@ -36,7 +42,7 @@
         >
           <li
             v-for="item in templateData.appTypeList"
-            :key="item.id"
+            :key="item.appType"
             class="text-default overflow radius-sm padding-xs"
             style="position: relative"
             :title="item.appTypeName"
@@ -72,8 +78,9 @@
       </div>
     </template>
     <template v-slot:content>
-      <div v-if="currentTab.startsWith('app_') && currentAppType">
-        <AppEditor :appType="currentAppType"></AppEditor>
+      <NotifyPolicySetting v-if="currentTab === 'projectnotify'" targetType="project" :templateTarget="templateData"></NotifyPolicySetting>
+      <div v-else-if="currentTab.startsWith('app_') && currentAppType">
+        <AppEditor :appType="currentAppType" :appTypeList="templateData.appTypeList"></AppEditor>
       </div>
     </template>
   </TsContain>
@@ -85,6 +92,7 @@ export default {
   name: '',
   components: {
     draggable,
+    NotifyPolicySetting: () => import('@/views/pages/rdm/project/edittab/components/notify-policy-setting.vue'),
     TsFormInput: () => import('@/resources/plugins/TsForm/TsFormInput'),
     AppEditor: () => import('@/views/pages/rdm/template/template-app-editor.vue'),
     TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch')
@@ -103,7 +111,7 @@ export default {
       selectedAppList: [],
       appTypeList: [],
       currentAppType: null,
-      currentTab: 'projectinfo'
+      currentTab: ''
     };
   },
   beforeCreate() {},
@@ -136,6 +144,10 @@ export default {
       const index = this.templateData.appTypeList.findIndex(d => d.appType === appType);
       if (index >= 0) {
         this.templateData.appTypeList.splice(index, 1);
+        if (this.currentAppType && this.currentAppType.appType === appType) {
+          this.currentAppType = null;
+          this.currentTab = 'projectnotify';
+        }
       }
     },
     getAllAppTypeList() {
@@ -147,7 +159,15 @@ export default {
       if (this.templateId) {
         this.$api.rdm.projecttemplate.getProjectTemplateById(this.templateId).then(res => {
           this.templateData = res.Return;
+          // 依赖列表跳转按应用类型定位，应用未启用时仍可查看项目通知。
+          const query = this.$route.query;
+          if (query.notifyTargetType === 'app') {
+            this.currentAppType = this.templateData.appTypeList.find(item => item.appType === query.appType);
+          }
+          this.currentTab = this.currentAppType ? 'app_' + this.currentAppType.appType : 'projectnotify';
         });
+      } else {
+        this.currentTab = 'projectnotify';
       }
     },
     saveTemplate() {
@@ -158,7 +178,11 @@ export default {
       this.$api.rdm.projecttemplate.saveProjectTemplate(this.templateData).then(res => {
         if (res.Status == 'OK') {
           this.$Message.success(this.$t('message.savesuccess'));
-          this.$router.push({path: '/template-edit/' + res.Return});
+          if (!this.templateId) {
+            this.templateId = res.Return;
+            this.$set(this.templateData, 'id', res.Return);
+            this.$router.push({ path: '/template-edit/' + res.Return });
+          }
         }
       });
     },

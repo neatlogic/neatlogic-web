@@ -3931,6 +3931,7 @@
     "resourcetypenotsetinspecttooltiptarget": "资源类型{target}未配置巡检工具，无法进行巡检。"
   },
   "rdm": {
+    "configureinproject": "在项目中设置",
     "eventauditviewmissing": "未注册此插件的审计展示组件",
     "eventauditmatched": "条件结果",
     "eventauditmatchedyes": "满足",
@@ -4034,6 +4035,10 @@
     "application": "应用",
     "switchpolicyresetconfirm": "切换策略将重置当前触发时机和模板参数映射，是否继续？",
     "globalpolicynotconfiguredtip": "暂未配置全局默认策略。保存继承设置后当前不会发送通知，全局默认策略配置完成后将自动生效。",
+    "templatenotificationdetaildesc": "以下设置随模板保存，创建项目时生效。修改模板不会影响已有项目。",
+    "templatecustompolicydesc": "新项目将引用所选策略。修改这条策略的内容会影响所有引用它的项目。",
+    "invalidnotifyattr": "通知参数“{param}”映射的自定义属性“{attr}”不存在或已停用，请重新选择或解除映射。",
+    "clearnotifymapping": "解除映射",
     "notifypolicyinvalid": "通知策略不存在或已失效，请重新选择或刷新后重试。",
     "policynotconfigured": "未配置",
     "selectnotifypolicy": "请选择通知策略",
@@ -4181,6 +4186,7 @@
     "createcopy": "创建副本",
     "useoriginaldesc": "使用原件：关联后直接引用目标记录。目标记录内容变化时，关联内容会同步变化。",
     "createcopydesc": "创建副本：关联时生成一份快照副本。后续原件内容变化不会自动影响已关联记录；解除关联副本时会删除该副本。",
+    "templatetargetappdisabled": "当前模板未启用目标应用，暂不能配置。启用后可继续使用已保存的关联设置。",
     "targetappdisabled": "当前项目未启用目标应用，暂不能配置。",
     "relationsetting": "关联设置",
     "storyreltestcase": "需求关联测试用例",

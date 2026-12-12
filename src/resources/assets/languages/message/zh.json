@@ -1,4 +1,7 @@
 {
+  "rdm": {
+    "statusscopeconflict": "当前作用范围与已有流转冲突，请先删除冲突的流转关系。"
+  },
   "accordingformat": "请按照格式要求输入",
   "addsuccess": "添加成功",
   "allimportedsuccessfullytotaltarget": "全部导入成功，共{target}项",
