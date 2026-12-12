@@ -75,7 +75,21 @@
       :class="{ isScrollbar: isScrollbar }"
     >
       <div :style="sliderWrapStyle" :class="hasMask == true ? modalPrev + 'wrap' : ''" @click.stop="maskClose ? onRemove() : ''">
-        <div :class="setClass(position)" :style="setWidth()" @click.stop>
+        <div
+          ref="slider"
+          :class="setClass(position)"
+          :style="setWidth()"
+          @click.stop
+        >
+          <TsResizeHandle
+            v-if="resizable && (position === 'left' || position === 'right')"
+            class="tsslider-resize-handle"
+            interactive
+            :aria-label="$t('dialog.resizewidth')"
+            @resize-start="measureSliderWidth"
+            @resize="resizeSlider($event, sliderStartWidth)"
+            @nudge="resizeSlider"
+          />
           <!-- 头部header内容设置 -->
           <div v-if="hasHeader == true" :class="modalPrev + 'header'">
             <slot name="header">
@@ -120,11 +134,12 @@
 <script>
 import TransferDom from '../../directives/transfer-dom';
 import scrollHidden from '@/resources/directives/scroll-hidden.js';
+import TsResizeHandle from '@/resources/components/TsResizeHandle/TsResizeHandle.vue';
 export default {
   name: 'TsDialog',
   tagComponent: 'TsDialog',
   directives: { TransferDom, scrollHidden },
-  components: {},
+  components: { TsResizeHandle },
   props: {
     zindex: { type: Number },
     type: {
@@ -172,6 +187,11 @@ export default {
       //宽度设置
       type: String,
       default: 'small'
+    },
+    resizable: {
+      // 仅用于左右侧滑抽屉的宽度调整。
+      type: Boolean,
+      default: false
     },
     height: String,
     maskClose: {
@@ -254,7 +274,8 @@ export default {
       placement: _this.type == 'modal' ? 'middle' : 'right',
       canBlur: _this.maskClose, //slider，失去焦点的数据
       isFull: false, //modal情况下面是否满屏 ,
-      currentWidth: getWidth(_this.width)
+      currentWidth: getWidth(_this.width),
+      sliderStartWidth: 0
     };
   },
   created() {},
@@ -272,6 +293,19 @@ export default {
     //this.onRemove();
   },
   methods: {
+    // 从当前渲染宽度开始拖动，避免百分比宽度和预设尺寸产生跳动。
+    measureSliderWidth() {
+      this.sliderStartWidth = this.$refs.slider.getBoundingClientRect().width;
+    },
+    // 指针使用拖动起始宽度，键盘使用当前宽度，两者共用尺寸边界。
+    resizeSlider(offset, startWidth = this.$refs.slider.getBoundingClientRect().width) {
+      const width = startWidth + (this.position === 'right' ? -offset : offset);
+      const viewport = document.documentElement.clientWidth || window.innerWidth;
+      const nextWidth = `${Math.min(viewport, Math.max(320, Math.round(width)))}px`;
+      if (nextWidth === this.currentWidth) return;
+      this.currentWidth = nextWidth;
+      this.$emit('update:width', nextWidth);
+    },
     onOk: function() {
       //确定时
       this.$emit('on-ok');
@@ -496,6 +530,14 @@ function getWidth(width) {
 @import './dialog.less';
 </style>
 <style lang="less" scoped>
+.tsslider-container.right > .tsslider-resize-handle {
+  inset: 0 auto 0 0;
+  transform: translateX(-50%);
+}
+.tsslider-container.left > .tsslider-resize-handle {
+  inset: 0 0 0 auto;
+  transform: translateX(50%);
+}
 ::v-deep .ivu-btn-icon-only {
   padding: 0 15px;
   width: initial;

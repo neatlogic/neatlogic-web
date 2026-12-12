@@ -21,21 +21,12 @@
         {{ $t('page.loading') }}
       </div>
       <div ref="codeContent">
-        <div
+        <LogRow
           v-for="(log, index) in logContentList"
           :key="index"
-          :class="log.anchor && ('content_'+ log.anchor).replace(/[-\.\/]+?/gi, '_')"
-          class="content-grid"
-        >
-          <div class="text-grey">{{ log.time }}</div>
-          <div
-            v-if="htmlContent"
-            v-dompurify-html="log.content"
-            class="content"
-            :class="getContentClass(log.type)"
-          ></div>
-          <div v-else class="content" :class="getContentClass(log.type)">{{ log.content }}</div>
-        </div>
+          :log="log"
+          :htmlContent="htmlContent"
+        ></LogRow>
         <slot name="tail" :data="logData"></slot>
       </div>
     </div>
@@ -52,8 +43,11 @@
 </template>
 
 <script>
+import LogRow from './log-row.vue';
+
 // 只消费日志页协议；请求归属、交互动作和页面尺寸由调用方决定。
 export default {
+  components: { LogRow },
   props: {
     loadLog: { type: Function, required: true },
     htmlContent: Boolean,
@@ -272,9 +266,34 @@ export default {
         : this.logContentList.map(line => line.time + ' ' + line.content).join('\n');
       this.$utils.copyText(null, text);
     },
-    // 按 Runner 日志级别着色。
-    getContentClass(type) {
-      return {FINE: 'text-success', INFO: 'text-info', ERROR: 'text-error', WARN: 'text-warning'}[type];
+    // 选区边界有文字交集才纳入对应整行，忽略拖选到下一行开头但未选中该行文字的情况。
+    getSelectedLogs(range) {
+      const elements = this.$refs.codeContent.children;
+      const rowRange = range.cloneRange();
+      const containsSelectedText = element => {
+        if (!range.intersectsNode(element)) return false;
+        rowRange.selectNodeContents(element);
+        if (range.compareBoundaryPoints(Range.START_TO_START, rowRange) > 0) {
+          rowRange.setStart(range.startContainer, range.startOffset);
+        }
+        if (range.compareBoundaryPoints(Range.END_TO_END, rowRange) < 0) {
+          rowRange.setEnd(range.endContainer, range.endOffset);
+        }
+        return rowRange.toString().length > 0;
+      };
+      let firstIndex = 0;
+      let lastIndex = this.logContentList.length - 1;
+      while (firstIndex <= lastIndex && !containsSelectedText(elements[firstIndex])) firstIndex++;
+      if (firstIndex > lastIndex) return null;
+      while (lastIndex > firstIndex && !containsSelectedText(elements[lastIndex])) lastIndex--;
+
+      const selectedLogRows = this.logContentList.slice(firstIndex, lastIndex + 1);
+      // 富文本正文取实际渲染的文字，保持与日志预览一致并避免将 HTML 标签传给分析接口。
+      const selectedLog = selectedLogRows.map((log, index) => {
+        const content = elements[firstIndex + index].lastElementChild.innerText;
+        return log.time ? `${log.time} ${content}` : content;
+      }).join('\n');
+      return { firstIndex, lastIndex, selectedLogRows, selectedLog };
     }
   },
   computed: {
@@ -302,16 +321,9 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.content-grid {
-  display: grid;
-  grid-template-columns: var(--log-time-width, minmax(8ch, max-content)) minmax(0, 1fr);
-  column-gap: var(--log-column-gap, 1ch);
-}
-.content, .codeContain {
+.codeContain {
   white-space: pre-wrap;
   word-break: break-all;
-}
-.codeContain {
   height: 100%;
   max-height: var(--log-max-height, none);
   overflow: auto;
