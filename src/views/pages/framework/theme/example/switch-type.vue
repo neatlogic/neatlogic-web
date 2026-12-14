@@ -1,6 +1,6 @@
 <template>
   <div>
-    <TsFormSwitch v-model="config.value" v-bind="config" :class="type"></TsFormSwitch>
+    <TsFormSwitch v-model="config.value" v-bind="config"></TsFormSwitch>
   </div>
 </template>
 <script>
@@ -22,52 +22,6 @@ export default {
         falseText: this.$t('page.ban')
       }
     };
-  },
-  beforeCreate() {},
-  created() {},
-  beforeMount() {},
-  mounted() {
-    this.init(this.item.value);
-  },
-  beforeUpdate() {},
-  updated() {},
-  activated() {},
-  deactivated() {},
-  beforeDestroy() {},
-  destroyed() {},
-  methods: {
-    init(val) {
-      if (this.type === 'light') {
-        document.body.style.setProperty('--light-switch', val);
-      } else {
-        document.body.style.setProperty('--dark-switch', val);
-      }
-    }
-  },
-  filter: {},
-  computed: {},
-  watch: {
-    'item.value': {
-      handler(val) {
-        this.init(val);
-      },
-      deep: true,
-      immediate: true
-    }
   }
 };
 </script>
-<style lang="less" scoped>
-.dark{
-  ::v-deep .ivu-switch.ivu-switch-checked{
-    background-color: var(--dark-switch, #96BEF8);
-    border-color: var(--dark-switch, #96BEF8);
-  }
-}
-.light{
-  ::v-deep .ivu-switch.ivu-switch-checked{
-     background-color: var(--light-switch, #0D4E5D);
-     border-color: var(--light-switch, #0D4E5D);
-  }
-}
-</style>

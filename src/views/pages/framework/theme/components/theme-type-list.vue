@@ -20,7 +20,7 @@
                 ></InputType>
               </div>
               <div v-if="item.example" class="demo">
-                <Poptip @on-popper-show="isExample = true" @on-popper-hide="isExample = false">
+                <Poptip :transfer="false">
                   <span class="text-href">{{ $t('page.eg') }}</span>
                   <div slot="content">
                     <ExampleType
@@ -61,7 +61,6 @@ export default {
   },
   data() {
     return {
-      isExample: false,
       titleType: themeConfig.titleType
     };
   },

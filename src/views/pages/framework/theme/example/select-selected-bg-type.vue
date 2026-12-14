@@ -1,6 +1,6 @@
 <template>
   <div>
-    <TsFormSelect v-model="value" :dataList="dataList" :class="type"></TsFormSelect>
+    <TsFormSelect v-model="value" :dataList="dataList"></TsFormSelect>
   </div>
 </template>
 <script>
@@ -24,62 +24,6 @@ export default {
       ],
       value: 'yes'
     };
-  },
-  beforeCreate() {},
-  created() {},
-  beforeMount() {},
-  mounted() {
-    this.init(this.item.value);
-  },
-  beforeUpdate() {},
-  updated() {},
-  activated() {},
-  deactivated() {},
-  beforeDestroy() {},
-  destroyed() {},
-  methods: {
-    init(val) {
-      if (this.type == 'light') {
-        document.body.style.setProperty('--light-select-selected-bg', val);
-      } else {
-        document.body.style.setProperty('--dark-select-selected-bg', val);
-      }
-    }
-  },
-  filter: {},
-  computed: {},
-  watch: {}
+  }
 };
 </script>
-<style lang="less" scoped>
-.dark {
-  ::v-deep .ivu-input:not([disabled]):focus,
-  ::v-deep .ivu-input:not([disabled]):hover {
-    border-color: var(--dark-select-selected-bg, #1670f0);
-  }
-  ::v-deep .ivu-dropdown-item {
-    &:hover {
-      background-color: var(--dark-select-selected-bg, #f0f0f0) !important;
-    }
-    &.selected {
-      color: #212121;
-      background-color: var(--dark-select-selected-bg, #f0f0f0);
-    }
-  }
-}
-.light {
-  ::v-deep .ivu-input:not([disabled]):focus,
-  ::v-deep .ivu-input:not([disabled]):hover {
-    border-color: var(--light-select-selected-bg, #1670f0);
-  }
-  ::v-deep .ivu-dropdown-item {
-    &:hover {
-      background-color: var(--light-select-selected-bg, #f0f0f0) !important;
-    }
-    &.selected {
-      color: #212121;
-      background-color: var(--light-select-selected-bg, #f0f0f0);
-    }
-  }
-}
-</style>
