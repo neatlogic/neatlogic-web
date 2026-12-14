@@ -259,21 +259,6 @@
   "globalsearch": {
     "searchcenter": "Search Center"
   },
-  "rdm": {
-    "projectdetail": "Project Details",
-    "projectmanage": "Project Management",
-    "templatemanage": "Template Management",
-    "projectconfig": "Project Settings",
-    "workbench": "Workbench",
-    "mydoing": "My To-Dos",
-    "mycompleted": "My Completed Items",
-    "prioritymanage": "Priority Management",
-    "manage": "System Management",
-    "myreported": "My Reported Items",
-    "favorite": "My Followed Items",
-    "edittemplate": "Edit Template",
-    "editdashboard": "Edit Dashboard"
-  },
   "documentonline": {
     "documentonline": "Help Center",
     "documentdetail": "Document Details",

@@ -96,12 +96,13 @@ function getPages(pageList) {
       }
     });
   } else {
-    //eg:['process','dashboard']
+    // 指定页面也从全量入口中查找社区和商业模块，保留无路由的独立页面。
+    const allPages = getPages();
     let list = typeof pageList == 'string' ? JSON.parse(pageList) : pageList;
     list.forEach(filePath => {
       const newpage = {};
       newpage[filePath] = {
-        entry: `${src}/views/pages/${filePath}/${filePath}.js`,
+        entry: allPages[filePath]?.entry || `${src}/views/pages/${filePath}/${filePath}.js`,
         template: `public/index.html`,
         filename: `${filePath}.html`,
         title: `${pageTitle}-${filePath}`, // 标题名称+参数

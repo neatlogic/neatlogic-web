@@ -35,11 +35,12 @@
   - `szbank`
   - `tlcbbank`
 
-- `src/community-module`，2 个：
+- `src/community-module`，3 个：
   - `alert`
   - `knowledge`
+  - `rdm`
 
-- `src/views/pages`，14 个：
+- `src/views/pages`，13 个：
   - `autoexec`
   - `cmdb`
   - `dashboard`
@@ -52,7 +53,6 @@
   - `license`
   - `login`
   - `process`
-  - `rdm`
   - `report`
 
 ## 执行顺序
@@ -64,7 +64,7 @@
   - `src/views/pages/cmdb/cmdb.vue`
   - `src/views/pages/process/process.vue`
   - `src/views/pages/deploy/deploy.vue`
-  - `src/views/pages/rdm/rdm.vue`
+  - `src/community-module/rdm/rdm.vue`
   - 目标：优先迁移访问频率高、左侧菜单模式稳定的模块。
 
 - 第 2 批：报表与巡检入口

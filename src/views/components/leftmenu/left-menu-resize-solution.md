@@ -78,7 +78,7 @@
 
 优先关注的高风险菜单：
 
-- [rdm-menu.vue](/src/views/pages/rdm/leftmenu/rdm-menu.vue:1)
+- [rdm-menu.vue](/src/community-module/rdm/pages/leftmenu/rdm-menu.vue:1)
 - [alert-menu.vue](/src/community-module/alert/pages/leftmenu/alert-menu.vue:1)
 
 原因是这类组件更容易依赖：
@@ -242,7 +242,7 @@
 
 优先回归：
 
-1. [rdm-menu.vue](/src/views/pages/rdm/leftmenu/rdm-menu.vue:1)
+1. [rdm-menu.vue](/src/community-module/rdm/pages/leftmenu/rdm-menu.vue:1)
 2. [alert-menu.vue](/src/community-module/alert/pages/leftmenu/alert-menu.vue:1)
 
 重点看：
