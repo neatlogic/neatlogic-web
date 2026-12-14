@@ -4,6 +4,7 @@
       ref="select"
       :overflow="false"
       :value="valueListLocal"
+      :historyValue="valueListLocal"
       :dataList="dataList"
       :readonly="readonly"
       transfer
@@ -42,12 +43,11 @@ export default {
     valid() {
       return this.$refs['select'].valid();
     },
-    changeValue(val, opt) {
-      if (val instanceof Array) {
-        this.$emit('setValue', val, val);
-      } else {
-        this.$emit('setValue', [val], [val]);
-      }
+    // 历史值仅用于回显，修改本属性时不再带回已经移除的选项。
+    changeValue(val) {
+      const values = Array.isArray(val) ? val : [val];
+      const selected = values.filter(value => this.dataList.some(item => item.value === value));
+      this.$emit('setValue', selected, selected);
     }
   },
   filter: {},

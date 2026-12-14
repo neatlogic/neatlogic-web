@@ -17,6 +17,8 @@
             <div class="tstable-action">
               <ul class="tstable-action-ul">
                 <li class="tsfont-edit" @click="editTemplate(row)">{{ $t('page.edit') }}</li>
+                <li v-if="canSync" class="tsfont-change" @click="sync = { templateId: row.id, mode: 'projects' }">{{ $t('term.rdm.templatesync.title') }}</li>
+                <li v-if="canSync" class="tsfont-time" @click="sync = { templateId: row.id, mode: 'tasks' }">{{ $t('term.rdm.templatesync.tasks') }}</li>
                 <li class="tsfont-trash-o" @click="deleteTemplate(row)">{{ $t('page.delete') }}</li>
               </ul>
             </div>
@@ -24,17 +26,20 @@
         </TsTable>
       </template>
     </TsContain>
+    <TemplateSync v-if="sync" v-bind="sync" @close="sync = null"></TemplateSync>
   </div>
 </template>
 <script>
 export default {
   name: '',
   components: {
+    TemplateSync: () => import('@/views/pages/rdm/template/sync/template-sync.vue'),
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue')
   },
   props: {},
   data() {
     return {
+      sync: null,
       tbodyList: [],
       theadList: [
         {
@@ -96,7 +101,11 @@ export default {
     }
   },
   filter: {},
-  computed: {},
+  computed: {
+    canSync() {
+      return this.$AuthUtils.hasRole('PROJECT_TEMPLATE_MANAGE');
+    }
+  },
   watch: {}
 };
 </script>

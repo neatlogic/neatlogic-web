@@ -25,10 +25,24 @@
       <TabPane :label="$t('page.noticesetting')" name="notify" class="pl-md">
         <NotifyPolicySetting v-if="currentTab === 'notify'" targetType="app" :templateTarget="appType"></NotifyPolicySetting>
       </TabPane>
+      <TabPane
+        v-if="eventSettingComponent"
+        :label="$t('term.rdm.eventsetting')"
+        name="event"
+        class="pl-md"
+      >
+        <component
+          :is="eventSettingComponent"
+          v-if="currentTab === 'event'"
+          :key="appType.appType"
+          :templateApp="appType"
+        ></component>
+      </TabPane>
     </Tabs>
   </div>
 </template>
 <script>
+import { SettingBase } from '@/views/pages/rdm/project/edittab/base-setting';
 // 需求和测试计划共用模板编辑页，两种来源分别对应不同的关联类型。
 const relations = {
   story: { relType: 'relative', label: 'term.rdm.storyreltestcase' },
@@ -42,6 +56,7 @@ export default {
     RelStrategyEdit: () => import('@/views/pages/rdm/project/edittab/components/rel-strategy-edit.vue'),
     AppStatus: () => import('@/views/pages/rdm/project/edittab/components/app-status-edit.vue')
   },
+  extends: SettingBase,
   props: {
     appType: { type: Object },
     appTypeList: { type: Array, default: () => [] }

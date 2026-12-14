@@ -16,8 +16,10 @@
           :trueText="$t('page.isactived')"
           :falseText="$t('page.ban')"
         ></TsFormSwitch></div>
+        <span v-if="templateData.id && canSync" class="action-item tsfont-change" @click="syncMode = 'projects'">{{ $t('term.rdm.templatesync.title') }}</span>
+        <span v-if="templateData.id && canSync" class="action-item tsfont-time" @click="syncMode = 'tasks'">{{ $t('term.rdm.templatesync.tasks') }}</span>
         <div class="action-item">
-          <Button type="primary" @click="saveTemplate()">{{ $t('page.save') }}</Button>
+          <Button type="primary" :disabled="!!syncMode" @click="saveTemplate()">{{ $t('page.save') }}</Button>
         </div>
       </div>
     </template>
@@ -80,18 +82,29 @@
     <template v-slot:content>
       <NotifyPolicySetting v-if="currentTab === 'projectnotify'" targetType="project" :templateTarget="templateData"></NotifyPolicySetting>
       <div v-else-if="currentTab.startsWith('app_') && currentAppType">
-        <AppEditor :appType="currentAppType" :appTypeList="templateData.appTypeList"></AppEditor>
+        <AppEditor :key="currentAppType.appType" :appType="currentAppType" :appTypeList="templateData.appTypeList"></AppEditor>
       </div>
+      <TemplateSync
+        v-if="syncMode"
+        :mode="syncMode"
+        :templateId="templateData.id"
+        :draft="syncMode === 'save' ? templateData : null"
+        @close="syncMode = ''"
+        @saveOnly="saveOnly"
+        @saved="getProjectTemplateById"
+      ></TemplateSync>
     </template>
   </TsContain>
 </template>
 
 <script>
 import draggable from 'vuedraggable';
+import { notifyEventRequestFailure } from '@/views/pages/rdm/project/edittab/event-capability';
 export default {
   name: '',
   components: {
     draggable,
+    TemplateSync: () => import('@/views/pages/rdm/template/sync/template-sync.vue'),
     NotifyPolicySetting: () => import('@/views/pages/rdm/project/edittab/components/notify-policy-setting.vue'),
     TsFormInput: () => import('@/resources/plugins/TsForm/TsFormInput'),
     AppEditor: () => import('@/views/pages/rdm/template/template-app-editor.vue'),
@@ -99,6 +112,7 @@ export default {
   },
   data() {
     return {
+      syncMode: '',
       templateId: null,
       dialogConfig: {
         type: 'slider',
@@ -159,6 +173,10 @@ export default {
       if (this.templateId) {
         this.$api.rdm.projecttemplate.getProjectTemplateById(this.templateId).then(res => {
           this.templateData = res.Return;
+          // 同步保存后重新绑定正在编辑的应用，避免保留旧草稿引用。
+          if (this.currentAppType) {
+            this.currentAppType = this.templateData.appTypeList.find(item => item.appType === this.currentAppType.appType);
+          }
           // 依赖列表跳转按应用类型定位，应用未启用时仍可查看项目通知。
           const query = this.$route.query;
           if (query.notifyTargetType === 'app') {
@@ -170,11 +188,41 @@ export default {
         this.currentTab = 'projectnotify';
       }
     },
+    // 服务端重新判断待补齐状态。只更新提交后没有再次编辑的事件树，避免覆盖新草稿。
+    async refreshEvents(snapshots) {
+      const res = await this.$api.rdm.projecttemplate.getProjectTemplateById(this.templateId);
+      const apps = res.Return?.appTypeList || [];
+      snapshots.forEach(({ app, events }) => {
+        if (events !== app.config.eventList) return;
+        const saved = apps.find(item => item.appType === app.appType);
+        if (saved?.config?.eventList) this.$set(app.config, 'eventList', saved.config.eventList);
+      });
+    },
+    // 编辑中授权失效时，重新确认后关闭事件入口，普通配置可再次保存。
+    async checkEventAccess() {
+      const res = await this.$api.rdm.eventCapability.getCapability();
+      if (res.Return?.available !== false) return;
+      notifyEventRequestFailure();
+      this.templateData.appTypeList.forEach(app => {
+        if (app.config) this.$delete(app.config, 'eventList');
+      });
+      this.$Message.warning(this.$t('term.rdm.eventaccesslost'));
+    },
     saveTemplate() {
       if (!this.templateData.appTypeList || this.templateData.appTypeList.length == 0) {
         this.$Message.info(this.$t('term.rdm.pleaseactiveapp'));
         return;
       }
+      if (this.templateData.id && this.canSync) {
+        this.syncMode = 'save';
+        return;
+      }
+      this.saveOnly();
+    },
+    // 仅保存和同步提交是互斥的持久化入口。
+    saveOnly() {
+      this.syncMode = '';
+      const snapshots = this.templateData.appTypeList.filter(app => app.config?.eventList).map(app => ({ app, events: app.config.eventList }));
       this.$api.rdm.projecttemplate.saveProjectTemplate(this.templateData).then(res => {
         if (res.Status == 'OK') {
           this.$Message.success(this.$t('message.savesuccess'));
@@ -183,7 +231,12 @@ export default {
             this.$set(this.templateData, 'id', res.Return);
             this.$router.push({ path: '/template-edit/' + res.Return });
           }
+          if (snapshots.some(item => item.events.length)) this.refreshEvents(snapshots);
+        } else if (snapshots.length) {
+          this.checkEventAccess();
         }
+      }, () => {
+        if (snapshots.length) this.checkEventAccess();
       });
     },
     close() {
@@ -192,6 +245,9 @@ export default {
   },
   filter: {},
   computed: {
+    canSync() {
+      return this.$AuthUtils.hasRole('PROJECT_TEMPLATE_MANAGE');
+    },
     unSelectedAppList() {
       if (this.templateData && this.templateData.appTypeList) {
         return this.appTypeList.filter(d => {

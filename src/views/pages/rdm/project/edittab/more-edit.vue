@@ -85,12 +85,17 @@ export default {
       if (formTemplateName.valid()) {
         this.$api.rdm.projecttemplate
           .saveTemplateFromProject({
+            includeEventResult: 1,
             projectId: this.projectId,
             templateName: this.templateName
           })
           .then(res => {
             if (res.Status === 'OK') {
-              this.$Message.success(this.$t('message.savesuccess'));
+              if (res.Return?.eventsSkipped) {
+                this.$Message.warning(this.$t('term.rdm.eventskippedtemplate'));
+              } else {
+                this.$Message.success(this.$t('message.savesuccess'));
+              }
               this.isTemplateShow = false;
             }
           });

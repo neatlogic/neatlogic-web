@@ -25,7 +25,7 @@ export const SettingBase = {
       const seq = ++this.capabilitySeq;
       const componentConfig = ComponentManager.getComponent('rdmEventSetting') || {};
       const component = componentConfig.setting || null;
-      if (!this.appData || !COMMERCIAL_MODULES.includes('rdm') || !component) {
+      if ((!this.appData && !this.appType) || !COMMERCIAL_MODULES.includes('rdm') || !component) {
         this.eventSettingComponent = null;
         return;
       }

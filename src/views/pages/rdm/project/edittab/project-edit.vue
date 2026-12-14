@@ -273,9 +273,13 @@ export default {
         this.isValid = false;
       }
       if (this.isValid) {
-        this.$api.rdm.project.saveProject(this.projectData).then(res => {
+        this.$api.rdm.project.saveProject({ ...this.projectData, includeEventResult: 1 }).then(res => {
           if (res.Status === 'OK') {
-            this.$Message.success(this.$t('message.savesuccess'));
+            if (res.Return?.eventsSkipped) {
+              this.$Message.warning(this.$t('term.rdm.eventskippedproject'));
+            } else {
+              this.$Message.success(this.$t('message.savesuccess'));
+            }
             this.$store.commit('leftMenu/setRdmProjectCount', 'add');
             if (callback && typeof callback === 'function') {
               callback();
