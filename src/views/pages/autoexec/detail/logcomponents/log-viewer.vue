@@ -11,13 +11,19 @@
       @wheel.passive="lockScroll"
       @mouseup="$emit('selection', $refs.codeContent)"
     >
-      <!-- 等待首行时保留同一个提示，后台轮询不切换日志框的布局。 -->
+      <!-- 首屏和上翻时显示加载动画，空页轮询期间保留静态提示。 -->
       <div
         v-if="loadingHistory || (!complete && !retryLog && !logContentList.length)"
         class="isLoading text-default tips"
         :class="{'history-loading': loadingHistory}"
       >
-        <Icon type="ios-loading" size="18" class="loading"></Icon>
+        <Icon
+          v-if="loadingHistory || !logData"
+          type="ios-loading"
+          size="18"
+          class="loading"
+        ></Icon>
+        <Icon v-else type="ios-time-outline" size="18"></Icon>
         {{ $t('page.loading') }}
       </div>
       <div ref="codeContent">
@@ -163,8 +169,8 @@ export default {
         if (direction === 'up' && lines.length && Number.isFinite(offset)) {
           const row = this.$refs.codeContent.children[lines.length];
           if (row) viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
-        } else if (direction === 'down' && this.isAutoScroll) {
-          // 滚动整个日志容器，包含日志最后一行之后的交互控件。
+        } else if (direction === 'down' && lines.length && this.isAutoScroll) {
+          // 空轮询不触发滚动，异步交互控件的高度变化由 ResizeObserver 处理。
           this.scrollToBottom();
         }
       } finally {
@@ -340,7 +346,15 @@ export default {
     text-align: right;
     padding: 0 16px;
   }
-  .isLoading { text-align: center; opacity: 0.8; }
+  .isLoading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 26px;
+    white-space: normal;
+    opacity: 0.8;
+  }
   .history-loading {
     position: absolute;
     top: 16px;
