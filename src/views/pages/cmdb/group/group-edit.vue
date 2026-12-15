@@ -4,7 +4,7 @@
       <template v-slot>
         <Loading :loadingShow="isLoading" type="fix"></Loading>
         <div>
-          <TsForm ref="form" :item-list="formConfig"></TsForm>
+          <TsForm ref="form" class="group-form" :item-list="formConfig"></TsForm>
           <div class="edit-condition">
             <div v-for="(ciGroup, index) in groupData.ciGroupList" :key="index">
               <Divider plain style="font-size: 13px">
@@ -194,8 +194,10 @@ export default {
   },
   props: {
     id: { type: Number },
-    isCopy: { type: Boolean }
+    isCopy: { type: Boolean },
+    showAutoexec: { type: Boolean, default: false }
   },
+  // 新增、编辑和复制统一使用管理列表返回的开关。
   data() {
     return {
       isLoading: false,
@@ -260,12 +262,16 @@ export default {
         type: {
           type: 'radio',
           label: this.$t('page.type'),
-          desc: this.$t('term.cmdb.grouptypedescreadonly') + this.$t('term.cmdb.grouptypedescmaintain') + this.$t('term.cmdb.grouptypedescautoexec'),
+          desc: [
+            this.showAutoexec ? this.$t('term.cmdb.grouptypedescreadonlywithautoexec') : this.$t('term.cmdb.grouptypedescreadonly'),
+            this.$t('term.cmdb.grouptypedescmaintain'),
+            this.showAutoexec && this.$t('term.cmdb.grouptypedescautoexec')
+          ].filter(Boolean).join('\n'),
           dataList: [
             { value: 'readonly', text: this.$t('page.readonly') },
             { value: 'maintain', text: this.$t('page.maintain') },
             { value: 'autoexec', text: this.$t('term.cmdb.autoexec') }
-          ],
+          ].filter(item => this.showAutoexec || item.value !== 'autoexec'),
           validateList: ['required'],
           onChange: value => {
             this.groupData.type = value;
@@ -311,25 +317,18 @@ export default {
   beforeDestroy() {},
   destroyed() {},
   methods: {
-    getGroupById() {
+    // 编辑和复制时回填团体数据。
+    async getGroupById() {
       if (this.id) {
         this.isLoading = true;
-        this.$api.cmdb.group.getGroupById(this.id).then(res => {
-          this.isLoading = false;
+        try {
+          const res = await this.$api.cmdb.group.getGroupById(this.id);
           this.groupData = res.Return;
           if (this.isCopy) {
             this.groupData.id = null;
             this.groupData.name = this.groupData.name + '_copy';
           }
           for (let key in this.formConfig) {
-            //系统配置-》配置信息管理 is.resourcecenter.auth 控制是否显示 “操作类”
-            if (key === 'type' && this.groupData.isResourcecenterAuth !== '1') {
-              var typeDataList = this.formConfig[key].dataList.filter(item => {
-                return item.value !== 'autoexec';
-              });
-              this.formConfig[key].dataList = typeDataList;
-              this.formConfig[key].desc = this.$t('term.cmdb.grouptypedescreadonly') + this.$t('term.cmdb.grouptypedescmaintain');
-            }
             this.formConfig[key].value = this.groupData[key];
           }
           if (this.groupData.ciGroupList && this.groupData.ciGroupList.length > 0) {
@@ -337,7 +336,9 @@ export default {
               this.fillCiMap(cigroup.ciId);
             });
           }
-        });
+        } finally {
+          this.isLoading = false;
+        }
       } else {
         this.$set(this.groupData, 'ciGroupList', []);
       }
@@ -620,6 +621,9 @@ export default {
 </script>
 <style lang="less" scoped>
 @import '~@/resources/assets/css/variable.less';
+.group-form ::v-deep .ivu-radio-group + .tips {
+  white-space: pre-line;
+}
 //条件节点弹框
 .transparentSelect {
   .ivu-input {

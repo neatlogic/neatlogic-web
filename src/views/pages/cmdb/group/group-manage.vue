@@ -2,7 +2,7 @@
   <div class="group-manage">
     <TsContain border="border">
       <template slot="topLeft">
-        <span class="text-action tsfont-plus" @click="addGroup()">{{ $t('term.cmdb.group') }}</span>
+        <span v-if="groupData.tbodyList" class="text-action tsfont-plus" @click="addGroup()">{{ $t('term.cmdb.group') }}</span>
       </template>
       <template slot="topRight">
         <InputSearcher v-model="searchParam.keyword" @change="searchGroup(1)"></InputSearcher>
@@ -153,6 +153,7 @@
       v-if="isGroupEditShow"
       :id="groupId"
       :isCopy="isCopy"
+      :showAutoexec="groupData.isResourcecenterAuth === '1'"
       @close="close"
     ></GroupEdit>
     <GroupExec v-if="isGroupExecShow" :id="groupId" @close="closeExec"></GroupExec>
