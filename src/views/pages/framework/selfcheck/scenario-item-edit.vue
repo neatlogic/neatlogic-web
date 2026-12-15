@@ -1,19 +1,12 @@
 <template>
   <TsDialog v-bind="dialogConfig" @on-close="close()">
     <template v-slot>
-      <TsFormItem :label="$t('page.name')" :required="true">
-        <TsFormInput
-          ref="nameInput"
-          v-model="itemData.name"
-          :maxlength="100"
-          :validateList="['required']"
-        ></TsFormInput>
-      </TsFormItem>
       <TsFormItem :label="$t('term.framework.selfcheck.target')" :required="true">
         <TsFormSelect
           ref="targetSelect"
           v-model="itemData.apiToken"
           mode="group"
+          :clearable="false"
           dynamicUrl="/api/rest/selfcheck/target/search"
           rootName="tbodyList"
           childrenName="apiList"
@@ -41,20 +34,22 @@
       <TsFormItem v-if="currentTarget" :label="$t('page.description')">
         <div>{{ currentTarget.description || '-' }}</div>
         <div class="text-grey fz10 mt-xs">{{ currentTarget.token }} · {{ currentTarget.risk }}</div>
+        <div v-if="risk === 'EXTERNAL_EFFECT'" class="text-warning mt-xs tsfont-warning-s">{{ $t('term.framework.selfcheck.external') }}</div>
       </TsFormItem>
       <TsFormItem :label="$t('page.isactive')">
         <TsFormSwitch v-model="itemData.isActive" :trueValue="1" :falseValue="0"></TsFormSwitch>
       </TsFormItem>
       <TsFormItem :label="$t('term.framework.selfcheck.apitimeout')">
-        <TsFormInput
-          v-model="itemData.apiTimeout"
-          type="number"
-          :min="1"
-          :max="120"
-          width="120px"
-        >
-          <template v-slot:append>{{ $t('page.second') }}</template>
-        </TsFormInput>
+        <div class="flex-start">
+          <TsFormInput
+            v-model="itemData.apiTimeout"
+            type="number"
+            :min="1"
+            :max="120"
+            width="120px"
+          ></TsFormInput>
+          <span class="ml-xs">{{ $t('page.second') }}</span>
+        </div>
       </TsFormItem>
       <TsFormItem v-if="currentTarget" :label="$t('term.framework.selfcheck.requestparamdescription')">
         <TsTable
@@ -62,16 +57,40 @@
           :theadList="requestParamTheadList"
           :tbodyList="inputParamList"
           :hideAction="true"
+          :fixedHeader="false"
         ></TsTable>
         <div v-else class="text-tip">{{ $t('term.framework.selfcheck.norequestparam') }}</div>
       </TsFormItem>
       <TsFormItem :label="$t('term.framework.selfcheck.requestparam')">
+        <RequestForm
+          v-if="formConfig"
+          :key="currentTarget.token"
+          ref="requestForm"
+          v-model="formRequest"
+          :fields="formConfig.fields"
+          :previousItems="previousItems"
+        ></RequestForm>
         <TsMonacoEditor
+          v-else
+          ref="requestEditor"
           v-model="requestParamText"
           codeMode="json"
           height="180px"
           :modelUri="modelUri('request')"
         ></TsMonacoEditor>
+        <div v-if="!formConfig && outputGroups.length" class="mt-xs">
+          <span class="text-tip">{{ $t('term.framework.selfcheck.insertrequest') }}</span>
+          <div v-for="group in outputGroups" :key="group.value">
+            <span class="text-grey">{{ group.text }}</span>
+            <span
+              v-for="variable in group.children"
+              :key="variable.value"
+              class="ml-sm text-href"
+              :title="variable.path"
+              @click="$refs.requestEditor.insertText('${' + variable.value + '}')"
+            >{{ variable.value }}</span>
+          </div>
+        </div>
       </TsFormItem>
       <TsFormItem v-if="currentTarget" :label="$t('term.framework.selfcheck.responseparamdescription')">
         <TsTable
@@ -79,6 +98,7 @@
           :theadList="responseParamTheadList"
           :tbodyList="outputParamList"
           :hideAction="true"
+          :fixedHeader="false"
         ></TsTable>
         <div v-else class="text-tip">{{ $t('term.framework.selfcheck.noresponseparam') }}</div>
       </TsFormItem>
@@ -115,15 +135,37 @@
         </ul>
       </TsFormItem>
       <TsFormItem :label="$t('term.framework.selfcheck.scripttimeout')">
-        <TsFormInput
-          v-model="itemData.scriptTimeout"
-          type="number"
-          :min="1"
-          :max="10"
-          width="120px"
-        >
-          <template v-slot:append>{{ $t('page.second') }}</template>
-        </TsFormInput>
+        <div class="flex-start">
+          <TsFormInput
+            v-model="itemData.scriptTimeout"
+            type="number"
+            :min="1"
+            :max="10"
+            width="120px"
+          ></TsFormInput>
+          <span class="ml-xs">{{ $t('page.second') }}</span>
+        </div>
+      </TsFormItem>
+      <ExecutionConfig
+        :key="itemData.apiToken"
+        ref="strategy"
+        :groups="outputGroups"
+        :previousItems="previousItems"
+        :scenarioId="scenarioId"
+        :outputFields="outputParamList"
+        :config="itemData.executionConfig"
+        :risk="risk"
+        :conditionUri="modelUri('condition')"
+        :conditionExtension="conditionExtension"
+      ></ExecutionConfig>
+      <TsFormItem :label="$t('term.framework.selfcheck.debugvars')">
+        <TsMonacoEditor
+          v-model="debugText"
+          codeMode="json"
+          height="140px"
+          :modelUri="modelUri('debug')"
+        ></TsMonacoEditor>
+        <div class="text-tip mt-xs">{{ $t('term.framework.selfcheck.debugtip') }}</div>
       </TsFormItem>
       <div v-if="testResult" class="mt-lg bg-block padding-md radius-lg">
         <div ref="testResultTitle" class="text-bold mb-md">{{ $t('term.framework.selfcheck.testresult') }}</div>
@@ -138,13 +180,19 @@
     </template>
     <template v-slot:footer>
       <Button @click="close()">{{ $t('page.cancel') }}</Button>
-      <Button :loading="testing" @click="testItem">{{ $t('page.test') }}</Button>
+      <Button :loading="testing" @click="confirmTest">{{ $t('page.test') }}</Button>
       <Button type="primary" :loading="validating" @click="confirm">{{ $t('page.confirm') }}</Button>
     </template>
   </TsDialog>
 </template>
 <script>
+import { variableGroups } from './selfcheck-condition.js';
 import { createDefaultScript, createSelfCheckLanguageExtension, createSelfCheckSchemaFieldList } from './selfcheck-language-extension.js';
+
+/** 历史检查项默认执行一次，原有的清理和失败行为保持不变。 */
+function createConfig(overrides) {
+  return Object.assign({ pollInterval: 0, maxAttempts: 1, outputs: [], conditionScript: '', stopOnFailure: 0, cleanupAtEnd: 0 }, overrides);
+}
 
 export default {
   name: 'SelfCheckScenarioItemEdit',
@@ -155,17 +203,20 @@ export default {
     TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch'),
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
     TsMonacoEditor: () => import('@/resources/plugins/TsMonacoEditor/TsMonacoEditor.vue'),
+    RequestForm: () => import('./request-form.vue'),
+    ExecutionConfig: () => import('./execution-config.vue'),
     SelfCheckExecutionResult: () => import('./execution-result.vue')
   },
   props: {
-    item: { type: Object, default: null }
+    item: { type: Object, default: null },
+    scenarioId: [String, Number],
+    previousItems: { type: Array, default: () => [] }
   },
   data() {
     const isNew = !this.item;
     const itemData = this.item
       ? this.$utils.deepClone(this.item)
       : {
-        name: '',
         isActive: 1,
         apiToken: '',
         requestParam: {},
@@ -183,10 +234,21 @@ export default {
     } else {
       requestParamText = JSON.stringify(itemData.requestParam || {}, null, 2);
     }
+    itemData.executionConfig = createConfig(itemData.executionConfig);
+    let formRequest = {};
+    try {
+      formRequest = JSON.parse(requestParamText) || {};
+    } catch {
+      // 保留原始文本，由 JSON 编辑器显示并修正。
+      formRequest = null;
+    }
     return {
+      formRequest,
+      debugText: '{}',
       itemData,
       requestParamText,
       currentTarget: null,
+      previousSchemas: new Map(),
       previousApiToken: itemData.apiToken || '',
       isAutoScript: isNew,
       applyingDefaultScript: false,
@@ -232,17 +294,32 @@ export default {
     modelUri(type) {
       return `inmemory://selfcheck/item/${this.itemData.id || 'new'}/${type}`;
     },
+    /** 一次查询当前目标及有输出的前序目标，补齐变量类型和说明。 */
     loadCurrentTarget() {
-      if (!this.itemData.apiToken) {
-        return;
+      const token = this.itemData.apiToken;
+      const tokens = new Set();
+      if (token) tokens.add(token);
+      for (const item of this.previousItems || []) {
+        if (item.isActive && item.apiToken && item.executionConfig && item.executionConfig.outputs && item.executionConfig.outputs.length) {
+          tokens.add(item.apiToken);
+        }
       }
+      if (!tokens.size) return;
       this.$api.framework.selfcheck.searchTarget({
         currentPage: 1,
         pageSize: 1,
-        defaultValue: [this.itemData.apiToken]
+        defaultValue: Array.from(tokens)
       }).then(res => {
-        if (!this.isClosed && res.Status === 'OK') {
-          this.currentTarget = this.findTarget(res.Return && res.Return.tbodyList, this.itemData.apiToken);
+        if (this.isClosed || res.Status !== 'OK') return;
+        const groups = res.Return && res.Return.tbodyList;
+        const schemas = new Map();
+        for (const name of tokens) {
+          const api = this.findTarget(groups, name);
+          if (api) schemas.set(name, createSelfCheckSchemaFieldList(api.outputSchema).map(field => this.formatSchemaField(field)));
+        }
+        this.previousSchemas = schemas;
+        if (token && token === this.itemData.apiToken) {
+          this.currentTarget = this.findTarget(groups, token);
           if (this.currentTarget && this.currentTarget.defaultScript) {
             this.isAutoScript = this.itemData.verifyScript === this.currentTarget.defaultScript;
           }
@@ -261,17 +338,17 @@ export default {
     changeTarget(value) {
       const target = arguments[2];
       if (!value) {
-        this.previousApiToken = '';
-        this.currentTarget = null;
+        this.itemData.apiToken = this.previousApiToken;
         return;
       }
-      if (this.previousApiToken && this.previousApiToken !== value && (!this.isAutoScript || this.hasRequestContent())) {
+      const resetsForm = this.formConfig || (target && target.formConfig);
+      if (this.previousApiToken && this.previousApiToken !== value && (resetsForm || !this.isAutoScript || this.hasRequestContent())) {
         const nextToken = value;
         this.itemData.apiToken = this.previousApiToken;
         this.$createDialog({
           title: this.$t('page.warning'),
-          content: this.$t('term.framework.selfcheck.switchapiconfirm'),
-          onOk: vnode => {
+          content: this.$t(resetsForm ? 'term.framework.selfcheck.resetconfirm' : 'term.framework.selfcheck.switchapiconfirm'),
+          'on-ok': vnode => {
             this.applyTarget(nextToken, target);
             vnode.isShow = false;
           }
@@ -291,7 +368,30 @@ export default {
         return true;
       }
     },
+    /** 只有切换目标时应用后端默认值，重新打开已保存的步骤保留原配置。 */
     applyTarget(token, target) {
+      const config = target && target.formConfig;
+      if (token !== this.previousApiToken && (config || this.formConfig)) {
+        const request = {};
+        for (const field of (config && config.fields) || []) {
+          if (field.defaultValue !== undefined) {
+            request[field.name] = this.$utils.deepClone(field.defaultValue);
+          } else {
+            request[field.name] = field.multiple || field.type === 'checkbox' ? [] : null;
+          }
+        }
+        this.formRequest = request;
+        this.requestParamText = JSON.stringify(request, null, 2);
+        this.itemData.executionConfig = createConfig(this.$utils.deepClone((config && config.executionConfig) || {}));
+        this.isAutoScript = true;
+      }
+      if (target && target.risk !== 'READ_ONLY') {
+        this.itemData.executionConfig.pollInterval = 0;
+        this.itemData.executionConfig.maxAttempts = 1;
+      }
+      if (target && target.risk !== 'SELF_CLEANING') {
+        this.itemData.executionConfig.cleanupAtEnd = 0;
+      }
       this.itemData.apiToken = token;
       this.previousApiToken = token;
       this.currentTarget = target || null;
@@ -356,9 +456,17 @@ export default {
       }
       return false;
     },
+    /** 表单和 JSON 两种输入都按本次请求的快照提交。 */
     parseRequestParam() {
+      if (this.formConfig) {
+        return this.$utils.deepClone(this.formRequest);
+      }
+      return this.parseObject(this.requestParamText);
+    },
+    /** 调试变量和普通请求均限定为 JSON 对象。 */
+    parseObject(text) {
       try {
-        const value = JSON.parse(this.requestParamText || '{}');
+        const value = JSON.parse(text || '{}');
         if (!value || Array.isArray(value) || typeof value !== 'object') {
           throw new Error(this.$t('term.framework.selfcheck.requestobjectrequired'));
         }
@@ -369,21 +477,28 @@ export default {
       }
     },
     validBasic() {
-      const nameValid = this.$refs.nameInput && this.$refs.nameInput.valid();
       const targetValid = this.$refs.targetSelect && this.$refs.targetSelect.valid();
-      if (!nameValid || !targetValid || !this.itemData.verifyScript) {
+      if (!targetValid || !this.itemData.verifyScript) {
         this.$Message.warning(this.$t('message.completerequired', { target: this.$t('term.framework.selfcheck.itemconfig') }));
         return false;
       }
-      return true;
+      if (!this.currentTarget || (this.formConfig && (!this.$refs.requestForm || !this.$refs.requestForm.valid()))) {
+        return false;
+      }
+      return this.$refs.strategy && this.$refs.strategy.valid();
     },
     buildItemData(requestParam) {
       const result = Object.assign({}, this.itemData, {
         requestParam,
+        apiRisk: this.risk,
+        executionConfig: this.$utils.deepClone(this.itemData.executionConfig),
         isScriptValid: this.isScriptValid,
         diagnosticList: this.diagnosticList,
         apiName: this.currentTarget && this.currentTarget.name
       });
+      const config = result.executionConfig;
+      config.pollInterval = Number(config.pollInterval) || 0;
+      config.maxAttempts = config.pollInterval ? Number(config.maxAttempts) || 1 : 1;
       result.apiTimeout = Math.min(120, Math.max(1, Number(result.apiTimeout) || 30));
       result.scriptTimeout = Math.min(10, Math.max(1, Number(result.scriptTimeout) || 3));
       return result;
@@ -391,11 +506,11 @@ export default {
     buildSubmitData(itemData) {
       return {
         id: itemData.id,
-        name: itemData.name,
         isActive: itemData.isActive,
         sort: itemData.sort,
         apiToken: itemData.apiToken,
         requestParam: itemData.requestParam,
+        executionConfig: itemData.executionConfig,
         verifyScript: itemData.verifyScript,
         apiTimeout: itemData.apiTimeout,
         scriptTimeout: itemData.scriptTimeout
@@ -414,6 +529,21 @@ export default {
         this.close(this.buildItemData(requestParam));
       }
     },
+    /** 真实发送前明确告知外部副作用。 */
+    confirmTest() {
+      if (this.risk !== 'EXTERNAL_EFFECT') {
+        this.testItem();
+        return;
+      }
+      this.$createDialog({
+        title: this.$t('page.warning'),
+        content: this.$t('term.framework.selfcheck.external'),
+        'on-ok': vnode => {
+          vnode.isShow = false;
+          this.testItem();
+        }
+      });
+    },
     /** 固化本次提交参数，校验及执行完成后只展示仍属于当前窗口的结果。 */
     async testItem() {
       if (this.isClosed || this.testing || !this.validBasic()) {
@@ -423,11 +553,16 @@ export default {
       if (requestParam == null) {
         return;
       }
+      const variables = this.parseObject(this.debugText);
+      if (!variables) {
+        return;
+      }
       this.testing = true;
       this.testResult = null;
       this.lastTestSignature = '';
       const requestId = ++this.testRequestId;
       const params = this.buildSubmitData(this.buildItemData(requestParam));
+      params.variables = variables;
       try {
         const valid = await this.validateScript();
         if (this.isClosed || requestId !== this.testRequestId) {
@@ -507,17 +642,26 @@ export default {
     }
   },
   computed: {
+    /** 未声明表单或已有参数无法解析时仍可直接编辑 JSON。 */
+    formConfig() {
+      return this.formRequest && this.currentTarget && this.currentTarget.formConfig;
+    },
+    risk() {
+      return this.currentTarget ? this.currentTarget.risk : this.itemData.apiRisk;
+    },
     /** 仅比较实际提交字段；无效 JSON 只标记过期，不在计算属性中触发表单提示。 */
     testResultOutdated() {
       if (!this.testResult) {
         return false;
       }
       try {
-        const requestParam = JSON.parse(this.requestParamText || '{}');
+        const requestParam = this.formConfig ? this.formRequest : JSON.parse(this.requestParamText || '{}');
         if (!requestParam || Array.isArray(requestParam) || typeof requestParam !== 'object') {
           return true;
         }
-        return JSON.stringify(this.buildSubmitData(this.buildItemData(requestParam))) !== this.lastTestSignature;
+        const params = this.buildSubmitData(this.buildItemData(requestParam));
+        params.variables = JSON.parse(this.debugText || '{}');
+        return JSON.stringify(params) !== this.lastTestSignature;
       } catch {
         return true;
       }
@@ -525,11 +669,33 @@ export default {
     inputParamList() {
       return createSelfCheckSchemaFieldList(this.currentTarget && this.currentTarget.inputSchema).map(field => this.formatSchemaField(field));
     },
+    /** 变量名来自当前草稿，字段说明来自目标接口。 */
+    outputGroups() {
+      return variableGroups(this.previousItems, this.previousSchemas);
+    },
     outputParamList() {
       return createSelfCheckSchemaFieldList(this.currentTarget && this.currentTarget.outputSchema).map(field => this.formatSchemaField(field));
     },
+    /** 仅补全已启用的前序步骤声明的输出，实际取值由运行时决定。 */
+    variableNames() {
+      const names = new Set();
+      for (const item of this.previousItems || []) {
+        if (item.isActive === 1 || item.isActive === true) {
+          for (const output of (item.executionConfig && item.executionConfig.outputs) || []) {
+            if (output.name) {
+              names.add(output.name);
+            }
+          }
+        }
+      }
+      return Array.from(names);
+    },
+    /** 前置条件执行时尚未调用目标接口。 */
+    conditionExtension() {
+      return createSelfCheckLanguageExtension(this.currentTarget, key => this.$t(key), { condition: true, variableNames: this.variableNames });
+    },
     languageExtension() {
-      return createSelfCheckLanguageExtension(this.currentTarget, key => this.$t(key));
+      return createSelfCheckLanguageExtension(this.currentTarget, key => this.$t(key), { variableNames: this.variableNames });
     }
   }
 };

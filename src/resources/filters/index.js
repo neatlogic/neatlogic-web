@@ -80,6 +80,7 @@ const formatTimeCost = (
     second: language == 'en' ? 's' : $t('page.second'),
     millisecond: language == 'en' ? 'ms' : $t('page.ms')
   };
+  const singleUnit = unitNumber === 1 && unit === 'millisecond';
   let unitList = Object.keys(unitConfig);
   let unitIndex = unitList.indexOf(unit);
   let result = '';
@@ -108,9 +109,10 @@ const formatTimeCost = (
       if (result) result += separator;
       result += minutes + unitConfig['minute'];
     }
-    if (seconds >= 0 && unitIndex > 2 && --unitNumber >= 0) {
+    // 单位数为一时跳过零秒，让不足一秒的耗时显示毫秒。
+    if ((seconds > 0 || !singleUnit) && unitIndex > 2 && --unitNumber >= 0) {
       if (result) result += separator;
-      if (seconds < 10) seconds = '0' + seconds;
+      if (seconds < 10 && !singleUnit) seconds = '0' + seconds;
       result += seconds + unitConfig['second'];
     }
     if (milseconds > 0 && unitIndex > 3 && --unitNumber >= 0) {

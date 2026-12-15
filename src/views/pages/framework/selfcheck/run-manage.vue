@@ -8,21 +8,7 @@
         <span>{{ $t('term.framework.selfcheck.runhistory') }}</span>
       </template>
       <template v-slot:topRight>
-        <div class="action-group">
-          <div class="action-item">
-            <TsFormSelect
-              v-model="searchParam.status"
-              :dataList="statusDataList"
-              :placeholder="$t('page.status')"
-              clearable
-              width="160px"
-              @on-change="searchRun(1)"
-            ></TsFormSelect>
-          </div>
-          <div class="action-item">
-            <InputSearcher v-model="searchParam.keyword" @change="searchRun(1)"></InputSearcher>
-          </div>
-        </div>
+        <CombineSearcher v-model="searchValue" v-bind="searchConfig" @change="searchRun(1)"></CombineSearcher>
       </template>
       <template v-slot:content>
         <TsTable
@@ -35,10 +21,15 @@
             <span class="text-href" @click="showDetail(row)">{{ row.id || row.runId }}</span>
           </template>
           <template v-slot:status="{ row }">
-            <span :class="getStatusClass(row.status)">{{ getStatusText(row.status) }}</span>
+            <CommonStatus :statusName="getStatusText(row.status)" :statusValue="getCommonStatusValue(row.status)"></CommonStatus>
+          </template>
+          <template v-slot:executorUuid="{ row }">
+            <UserCard v-if="row.executorUuid" :uuid="row.executorUuid"></UserCard>
+            <span v-else>-</span>
           </template>
           <template v-slot:durationMs="{ row }">
-            <span>{{ row.durationMs == null ? '-' : row.durationMs + ' ms' }}</span>
+            <span v-if="row.durationMs != null">{{ row.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</span>
+            <span v-else>-</span>
           </template>
           <template v-slot:action="{ row }">
             <div class="tstable-action">
@@ -53,33 +44,70 @@
   </div>
 </template>
 <script>
+import runDisplay from './selfcheck-run-display.js';
 export default {
   name: 'SelfCheckRunManage',
   components: {
     TsContain: () => import('@/resources/components/TsContain/TsContain.vue'),
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
-    TsFormSelect: () => import('@/resources/plugins/TsForm/TsFormSelect'),
-    InputSearcher: () => import('@/resources/components/InputSearcher/InputSearcher.vue')
+    CombineSearcher: () => import('@/resources/components/CombineSearcher/CombineSearcher.vue'),
+    UserCard: () => import('@/resources/components/UserCard/UserCard.vue')
   },
+  mixins: [runDisplay],
   data() {
     return {
+      searchValue: {},
       searchParam: {
-        keyword: '',
-        status: '',
         currentPage: 1,
         pageSize: 20
       },
       tableData: {},
-      statusDataList: ['PENDING', 'RUNNING', 'SUCCEED', 'FAILED', 'ABORTED'].map(value => ({
-        value,
-        text: this.$t(`term.framework.selfcheck.status.${value.toLowerCase()}`)
-      })),
+      searchConfig: {
+        labelPosition: 'left',
+        searchList: [
+          {
+            type: 'select',
+            name: 'status',
+            label: this.$t('page.status'),
+            dataList: ['PENDING', 'RUNNING', 'SUCCEED', 'FAILED', 'ABORTED'].map(value => ({
+              value,
+              text: this.getStatusText(value)
+            })),
+            transfer: true
+          },
+          {
+            type: 'select',
+            name: 'scenarioId',
+            label: this.$t('term.framework.selfcheck.scenario'),
+            dynamicUrl: '/api/rest/selfcheck/scenario/search',
+            rootName: 'tbodyList',
+            textName: 'name',
+            valueName: 'id',
+            search: true,
+            transfer: true
+          },
+          {
+            type: 'userselect',
+            name: 'executorUuid',
+            label: this.$t('page.executeuser'),
+            groupList: ['user'],
+            multiple: false,
+            transfer: true
+          },
+          {
+            type: 'timeselect',
+            name: 'startTimeRange',
+            label: this.$t('page.starttime'),
+            transfer: true
+          }
+        ]
+      },
       theadList: [
         { key: 'id', title: this.$t('term.framework.selfcheck.runid') },
         { key: 'scenarioName', title: this.$t('term.framework.selfcheck.scenario') },
         { key: 'status', title: this.$t('page.status') },
         { key: 'triggerType', title: this.$t('term.framework.selfcheck.triggertype') },
-        { key: 'userName', title: this.$t('page.executeuser') },
+        { key: 'executorUuid', title: this.$t('page.executeuser') },
         { key: 'startTime', title: this.$t('page.starttime'), type: 'time' },
         { key: 'endTime', title: this.$t('page.endtime'), type: 'time' },
         { key: 'durationMs', title: this.$t('term.framework.selfcheck.duration') },
@@ -95,7 +123,7 @@ export default {
       if (currentPage) {
         this.searchParam.currentPage = currentPage;
       }
-      const params = Object.assign({}, this.searchParam);
+      const params = Object.assign({}, this.searchParam, this.searchValue);
       if (!params.status) {
         delete params.status;
       }
@@ -111,18 +139,6 @@ export default {
     },
     showDetail(row) {
       this.$router.push({ name: 'scenario-run', query: { runId: row.runId || row.id } });
-    },
-    getStatusText(status) {
-      return this.$t(`term.framework.selfcheck.status.${String(status || 'UNKNOWN').toLowerCase()}`);
-    },
-    getStatusClass(status) {
-      if (status === 'SUCCEED') {
-        return 'text-success';
-      }
-      if (status === 'PENDING' || status === 'RUNNING') {
-        return 'text-warning';
-      }
-      return 'text-error';
     }
   }
 };

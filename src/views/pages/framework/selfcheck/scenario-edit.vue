@@ -9,7 +9,7 @@
       </template>
       <template v-slot:topRight>
         <div class="action-group">
-          <div class="action-item">
+          <div v-if="scenarioData.id" class="action-item">
             <TsFormSwitch
               :value="isScenarioEnabled"
               :trueValue="true"
@@ -19,6 +19,7 @@
               :falseText="$t('page.ban')"
               :disabled="isStatusSwitchDisabled"
               :beforeChange="beforeChangeScenarioStatus"
+              @change="scenarioData.status = $event ? 'ENABLED' : 'DISABLED'"
             ></TsFormSwitch>
           </div>
           <div class="action-item">
@@ -45,7 +46,7 @@
             <TsFormInput v-model="scenarioData.description" type="textarea" :maxlength="500"></TsFormInput>
           </TsFormItem>
         </div>
-        <TsFormItem :label="$t('term.framework.selfcheck.checkitem')">
+        <TsFormItem :label="$t('term.framework.selfcheck.checkitem')" :required="true">
           <div class="action-group mb-md">
             <span class="action-item tsfont-plus text-action" @click="addItem">{{ $t('term.framework.selfcheck.checkitem') }}</span>
             <span v-if="hasInvalidItem" class="action-item text-error tsfont-warning-s">{{ $t('term.framework.selfcheck.invaliditemtip') }}</span>
@@ -59,7 +60,15 @@
           >
             <template v-slot:target="{ row }">
               <span>{{ getTargetName(row) }}</span>
-              <span class="text-grey ml-xs">{{ row.apiToken }}</span>
+              <span v-if="row.apiName && row.apiName !== row.apiToken" class="text-grey ml-xs">{{ row.apiToken }}</span>
+            </template>
+            <template v-slot:strategy="{ row }">
+              <span v-if="row.executionConfig && row.executionConfig.pollInterval">
+                {{ $t('term.framework.selfcheck.interval') }} {{ row.executionConfig.pollInterval }} {{ $t('page.second') }} / {{ row.executionConfig.maxAttempts }} {{ $t('page.times') }}
+              </span>
+              <span v-else>{{ $t('term.framework.selfcheck.once') }}</span>
+              <div v-if="row.apiRisk === 'EXTERNAL_EFFECT'" class="text-warning">{{ $t('term.framework.selfcheck.real') }}</div>
+              <div v-if="row.executionConfig && row.executionConfig.stopOnFailure" class="text-grey">{{ $t('term.framework.selfcheck.stop') }}</div>
             </template>
             <template v-slot:isActive="{ row }">
               <span v-if="row.isActive === 1 || row.isActive === true" class="text-success">{{ $t('page.yes') }}</span>
@@ -81,10 +90,18 @@
         </TsFormItem>
       </template>
     </TsContain>
-    <SelfCheckScenarioItemEdit v-if="editingItem" :item="editingItem.data" @close="closeItemEdit"></SelfCheckScenarioItemEdit>
+    <SelfCheckScenarioItemEdit
+      v-if="editingItem"
+      :item="editingItem.data"
+      :scenarioId="scenarioData.id"
+      :previousItems="scenarioData.itemList.slice(0, editingItem.index < 0 ? scenarioData.itemList.length : editingItem.index)"
+      @close="closeItemEdit"
+    ></SelfCheckScenarioItemEdit>
   </div>
 </template>
 <script>
+import { invalidConditionStep } from './selfcheck-condition.js';
+
 export default {
   name: 'SelfCheckScenarioEdit',
   components: {
@@ -101,7 +118,7 @@ export default {
         id: null,
         name: '',
         description: '',
-        status: 'DRAFT',
+        status: 'ENABLED',
         version: null,
         itemList: []
       },
@@ -109,8 +126,8 @@ export default {
       saving: false,
       statusUpdating: false,
       theadList: [
-        { key: 'name', title: this.$t('page.name') },
         { key: 'target', title: this.$t('term.framework.selfcheck.target') },
+        { key: 'strategy', title: this.$t('term.framework.selfcheck.strategy') },
         { key: 'isActive', title: this.$t('page.isactive') },
         { key: 'isScriptValid', title: this.$t('term.framework.selfcheck.scriptstatus') },
         { key: 'action' }
@@ -152,10 +169,10 @@ export default {
     },
     deleteItem(index) {
       this.$createDialog({
-        title: this.$t('page.warning'),
-        content: this.$t('dialog.content.deleteconfirm', { target: this.scenarioData.itemList[index].name }),
+        title: this.$t('dialog.title.deleteconfirm'),
+        content: this.$t('dialog.content.deleteconfirm', { target: this.getTargetName(this.scenarioData.itemList[index]) }),
         btnType: 'error',
-        onOk: vnode => {
+        'on-ok': vnode => {
           this.scenarioData.itemList.splice(index, 1);
           this.resetSort();
           vnode.isShow = false;
@@ -183,11 +200,11 @@ export default {
         version: this.scenarioData.version,
         itemList: this.scenarioData.itemList.map(item => ({
           id: item.id,
-          name: item.name,
           isActive: item.isActive,
           sort: item.sort,
           apiToken: item.apiToken,
           requestParam: item.requestParam,
+          executionConfig: item.executionConfig,
           verifyScript: item.verifyScript,
           apiTimeout: item.apiTimeout,
           scriptTimeout: item.scriptTimeout
@@ -200,6 +217,19 @@ export default {
     },
     async saveScenario(showMessage = true) {
       if (!this.$refs.nameInput || !this.$refs.nameInput.valid()) {
+        return false;
+      }
+      if (!this.scenarioData.itemList.length) {
+        this.$Message.warning(this.$t('term.framework.selfcheck.itemrequired'));
+        return false;
+      }
+      if (this.isScenarioEnabled && !this.activeItemList.length) {
+        this.$Message.warning(this.$t('term.framework.selfcheck.enableblocked'));
+        return false;
+      }
+      const step = invalidConditionStep(this.scenarioData.itemList);
+      if (step) {
+        this.$Message.warning(this.$t('term.framework.selfcheck.invalidstepcondition', { step }));
         return false;
       }
       this.saving = true;
@@ -240,7 +270,7 @@ export default {
         }
       });
     },
-    /** 状态开关在接口成功后才真正切换，失败时由 TsFormSwitch 恢复原值。 */
+    /** 接口成功后由开关的 change 事件同步状态，避免提前更新绑定值导致二次翻转。 */
     async beforeChangeScenarioStatus() {
       if (this.statusUpdating) {
         return false;
@@ -263,7 +293,6 @@ export default {
           version: this.scenarioData.version
         });
         if (res.Status === 'OK') {
-          this.scenarioData.status = targetStatus;
           if (res.Return && res.Return.version) {
             this.scenarioData.version = res.Return.version;
           }

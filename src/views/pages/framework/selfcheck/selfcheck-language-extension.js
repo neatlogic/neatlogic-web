@@ -81,7 +81,7 @@ export function createSelfCheckSchemaFieldList(schema) {
 
 function getPathBeforeCursor(model, position) {
   const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
-  const match = line.match(/(?:context\.(?:request|response|target|run|timing))(?:\.[A-Za-z_$][\w$]*)*\.?$/);
+  const match = line.match(/(?:context\.(?:request|response|target|run|timing|variables))(?:\.[A-Za-z_$][\w$]*)*\.?$/);
   return match ? match[0] : '';
 }
 
@@ -193,11 +193,12 @@ function createLocalSyntaxValidation(monaco, model) {
 }
 
 /** 创建仅服务于当前自检检查项的 JavaScript 语言扩展。 */
-export function createSelfCheckLanguageExtension(target, translate) {
+export function createSelfCheckLanguageExtension(target, translate, { condition = false, variableNames = [] } = {}) {
   const t = typeof translate === 'function' ? translate : key => key;
   const inputFieldList = createSelfCheckSchemaFieldList(target && target.inputSchema);
-  const outputFieldList = createSelfCheckSchemaFieldList(target && target.outputSchema);
+  const outputFieldList = condition ? [] : createSelfCheckSchemaFieldList(target && target.outputSchema);
   const fixedFieldMap = {
+    'context.variables': variableNames.map(name => ({ name, type: t('term.framework.selfcheck.variable'), description: t('term.framework.selfcheck.outputs') })),
     'context.target': [
       { name: 'token', type: 'String', description: t('term.framework.selfcheck.contexttarget') },
       { name: 'name', type: 'String', description: t('term.framework.selfcheck.contexttarget') },
@@ -262,7 +263,7 @@ export function createSelfCheckLanguageExtension(target, translate) {
           {
             label: 'return true',
             kind: snippetKind,
-            detail: t('term.framework.selfcheck.returnsuccess'),
+            detail: t(condition ? 'term.framework.selfcheck.conditiontrue' : 'term.framework.selfcheck.returnsuccess'),
             insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
             insertText: 'return true;',
             range
@@ -270,9 +271,16 @@ export function createSelfCheckLanguageExtension(target, translate) {
           {
             label: 'return false',
             kind: snippetKind,
-            detail: t('term.framework.selfcheck.returnfailure'),
+            detail: t(condition ? 'term.framework.selfcheck.conditionfalse' : 'term.framework.selfcheck.returnfailure'),
             insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
             insertText: 'return false;',
+            range
+          },
+          {
+            label: 'context.variables',
+            kind: monaco.languages.CompletionItemKind.Variable,
+            insertText: 'context.variables',
+            detail: t('term.framework.selfcheck.outputs'),
             range
           },
           {
@@ -282,13 +290,13 @@ export function createSelfCheckLanguageExtension(target, translate) {
             detail: t('term.framework.selfcheck.contextrequest'),
             range
           },
-          {
+          ...(condition ? [] : [{
             label: 'context.response',
             kind: monaco.languages.CompletionItemKind.Variable,
             insertText: 'context.response',
             detail: t('term.framework.selfcheck.contextresponse'),
             range
-          },
+          }]),
           {
             label: 'context.target',
             kind: monaco.languages.CompletionItemKind.Variable,

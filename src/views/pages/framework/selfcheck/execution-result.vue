@@ -3,15 +3,16 @@
     <div v-if="!stepMode" class="grid mb-md">
       <div>
         <span class="text-grey mr-xs">{{ $t('page.status') }}</span>
-        <span :class="getStatusClass(result.status)">{{ getStatusText(result.status) }}</span>
+        <CommonStatus :statusName="getStatusText(result.status)" :statusValue="getCommonStatusValue(result.status)"></CommonStatus>
       </div>
       <div>
         <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.duration') }}</span>
-        <span>{{ result.durationMs == null ? '-' : result.durationMs + ' ms' }}</span>
+        <span v-if="result.durationMs != null">{{ result.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</span>
+        <span v-else>-</span>
       </div>
       <div v-if="result.cleanupStatus">
         <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.cleanupstatus') }}</span>
-        <span :class="getStatusClass(result.cleanupStatus)">{{ getStatusText(result.cleanupStatus) }}</span>
+        <CommonStatus :statusName="getStatusText(result.cleanupStatus)" :statusValue="getCommonStatusValue(result.cleanupStatus)"></CommonStatus>
       </div>
     </div>
     <div v-if="hasTruncatedData" class="text-warning tsfont-warning-s mb-md">
@@ -21,8 +22,15 @@
       <div class="execution-phase-list">
         <div v-for="(phase, index) in phaseList" :key="index" class="mr-lg">
           <span class="text-bold mr-xs">{{ getPhaseText(phase.phase) }}</span>
-          <span :class="getStatusClass(phase.status)" class="mr-xs">{{ getStatusText(phase.status) }}</span>
-          <span class="text-grey">{{ phase.durationMs == null ? '-' : phase.durationMs + ' ms' }}</span>
+          <CommonStatus
+            class="mr-xs"
+            :statusName="getStatusText(phase.status)"
+            :statusValue="getCommonStatusValue(phase.status)"
+          ></CommonStatus>
+          <span class="text-grey">
+            <template v-if="phase.durationMs != null">{{ phase.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</template>
+            <template v-else>-</template>
+          </span>
         </div>
       </div>
       <template v-for="(phase, index) in phaseList">
@@ -45,15 +53,21 @@
       class="mb-md"
     >
       <template v-slot:status="{ row }">
-        <span :class="getStatusClass(row.status)">{{ getStatusText(row.status) }}</span>
+        <CommonStatus :statusName="getStatusText(row.status)" :statusValue="getCommonStatusValue(row.status)"></CommonStatus>
       </template>
       <template v-slot:durationMs="{ row }">
-        <span>{{ row.durationMs == null ? '-' : row.durationMs + ' ms' }}</span>
+        <span v-if="row.durationMs != null">{{ row.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</span>
+        <span v-else>-</span>
       </template>
       <template v-slot:message="{ row }">
         <span :class="row.status === 'FAILED' ? 'text-error' : ''">{{ row.message || '-' }}</span>
       </template>
     </TsTable>
+    <div v-if="result.outputVariables && Object.keys(result.outputVariables).length" class="mb-md text-word-break">
+      <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.outputs') }}</span>
+      <code>{{ formatJson(result.outputVariables) }}</code>
+    </div>
+    <component :is="resultComponent" v-if="resultComponent && result.responseSnapshot && typeof result.responseSnapshot === 'object'" :response="result.responseSnapshot"></component>
     <Tabs v-model="currentTab" :animated="false">
       <TabPane :label="$t('page.request')" name="request">
         <TsMonacoEditor
@@ -85,12 +99,45 @@
           @ready="handleEditorReady('response')"
         ></TsMonacoEditor>
       </TabPane>
+      <TabPane
+        v-if="result.attempts && result.attempts.length"
+        :label="$t('term.framework.selfcheck.attempt') + ' (' + result.attempts.length + ')'"
+        name="attempts"
+      >
+        <TsTable
+          :theadList="attemptColumns"
+          :tbodyList="result.attempts"
+          :hideAction="true"
+          :fixedHeader="false"
+        >
+          <template v-slot:durationMs="{ row }">
+            <span v-if="row.durationMs != null">{{ row.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</span>
+            <span v-else>-</span>
+          </template>
+          <template v-slot:status="{ row }">
+            <CommonStatus :statusName="getStatusText(row.status)" :statusValue="getCommonStatusValue(row.status)"></CommonStatus>
+          </template>
+        </TsTable>
+      </TabPane>
       <TabPane :label="$t('term.framework.selfcheck.console')" name="console">
         <TsTable
           :theadList="consoleTheadList"
           :tbodyList="consoleLogList"
           :hideAction="true"
+          :fixedHeader="false"
         ></TsTable>
+      </TabPane>
+      <TabPane v-if="result.executionConfig && result.executionConfig.conditionScript" :label="$t('term.framework.selfcheck.condition')" name="condition">
+        <TsMonacoEditor
+          v-if="currentTab === 'condition'"
+          :value="result.executionConfig.conditionScript"
+          codeMode="selfcheck-javascript"
+          height="200px"
+          :isReadOnly="true"
+          :isCopy="true"
+          :modelUri="modelUri('condition')"
+          :languageExtension="conditionExtension"
+        ></TsMonacoEditor>
       </TabPane>
       <TabPane :label="$t('term.framework.selfcheck.script')" name="script">
         <TsMonacoEditor
@@ -125,6 +172,8 @@
   </div>
 </template>
 <script>
+import runDisplay from './selfcheck-run-display.js';
+import ComponentManager from '@/resources/import/component-manager.js';
 import { createSelfCheckLanguageExtension } from './selfcheck-language-extension.js';
 
 export default {
@@ -133,6 +182,7 @@ export default {
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
     TsMonacoEditor: () => import('@/resources/plugins/TsMonacoEditor/TsMonacoEditor.vue')
   },
+  mixins: [runDisplay],
   props: {
     result: { type: Object, default: () => ({}) },
     initialTab: { type: String, default: '', validator: value => ['', 'request', 'response', 'console', 'script'].includes(value) },
@@ -143,6 +193,13 @@ export default {
       // 诊断优先定位脚本；调用方可指定初始标签，未指定时保持原有查看顺序。
       currentTab: (this.result.diagnosticList || []).length ? 'script' : (this.initialTab || (this.result.status === 'ASSERT_FAILED' ? 'response' : 'request')),
       pendingDiagnostic: null,
+      attemptColumns: [
+        { key: 'attempt', title: this.$t('term.framework.selfcheck.attempt') },
+        { key: 'startTime', title: this.$t('page.starttime'), type: 'time' },
+        { key: 'durationMs', title: this.$t('term.framework.selfcheck.duration') },
+        { key: 'status', title: this.$t('page.status') },
+        { key: 'message', title: this.$t('page.message') }
+      ],
       phaseTheadList: [
         { key: 'phase', title: this.$t('term.framework.selfcheck.phase') },
         { key: 'status', title: this.$t('page.status') },
@@ -169,7 +226,7 @@ export default {
     },
     /** 使用已知阶段的翻译，未知阶段保留后端标识，避免丢失执行信息。 */
     getPhaseText(phase) {
-      const knownPhaseList = ['SCRIPT_COMPILE', 'TARGET_EXECUTE', 'SCRIPT_EXECUTE', 'CLEANUP', 'ORCHESTRATE'];
+      const knownPhaseList = ['SCRIPT_COMPILE', 'TARGET_EXECUTE', 'SCRIPT_EXECUTE', 'CLEANUP', 'ORCHESTRATE', 'CONDITION', 'VARIABLES', 'SKIP', 'POLL'];
       if (knownPhaseList.includes(phase)) {
         return this.$t(`term.framework.selfcheck.phaseLabels.${phase.toLowerCase()}`);
       }
@@ -190,21 +247,6 @@ export default {
         }
       }
       return JSON.stringify(value, null, 2);
-    },
-    getStatusText(status) {
-      return this.$t(`term.framework.selfcheck.status.${String(status || 'UNKNOWN').toLowerCase()}`);
-    },
-    getStatusClass(status) {
-      if (status === 'SUCCEED' || status === 'SUCCESS') {
-        return 'text-success';
-      }
-      if (status === 'PENDING' || status === 'RUNNING') {
-        return 'text-warning';
-      }
-      if (!status || status === 'NOT_REQUIRED') {
-        return 'text-grey';
-      }
-      return 'text-error';
     },
     getDiagnosticText(diagnostic) {
       const line = diagnostic.startLine || diagnostic.line || 1;
@@ -227,6 +269,15 @@ export default {
     }
   },
   computed: {
+    /** 只读条件脚本使用与配置页相同的自检语言模式。 */
+    conditionExtension() {
+      return createSelfCheckLanguageExtension(null, key => this.$t(key), { condition: true });
+    },
+    /** 由目标所属模块提供审计结果展示组件。 */
+    resultComponent() {
+      const extension = ComponentManager.getComponent('selfCheckTarget', this.result.apiToken);
+      return extension && extension.result;
+    },
     /** 只使用真实阶段记录判断脚本是否执行，不从总状态补造阶段。 */
     scriptExecutionPhase() {
       return this.phaseList.find(phase => phase.phase === 'SCRIPT_EXECUTE');
@@ -260,8 +311,11 @@ export default {
       }
       return 'term.framework.selfcheck.scriptnoreturn';
     },
+    /** 轮询时摘要只保留最后一次调用及验真，之前的结果在尝试列表中展示。 */
     phaseList() {
-      return this.result.phaseList || [];
+      const phases = this.result.phaseList || [];
+      const lastTarget = phases.map(item => item.phase).lastIndexOf('TARGET_EXECUTE');
+      return phases.filter((item, index) => index >= lastTarget || !['TARGET_EXECUTE', 'SCRIPT_EXECUTE'].includes(item.phase));
     },
     consoleLogList() {
       return (this.result.consoleLogList || []).map(item => {

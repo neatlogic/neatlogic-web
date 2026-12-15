@@ -4,25 +4,25 @@
       v-for="(item, index) in itemList"
       :key="item[itemKey]"
       class="ts-step-list-item"
-      :class="{ 'is-expanded': value === item[itemKey] }"
+      :class="{ 'is-expanded': isExpanded(item) }"
     >
       <span class="ts-step-list-number" aria-hidden="true">{{ index + 1 }}</span>
       <div
         class="ts-step-list-header"
         role="button"
         tabindex="0"
-        :aria-expanded="value === item[itemKey] ? 'true' : 'false'"
+        :aria-expanded="isExpanded(item) ? 'true' : 'false'"
         @click="toggle(item)"
         @keydown.enter.prevent="toggle(item)"
         @keydown.space.prevent="toggle(item)"
       >
-        <span class="ts-step-list-chevron" :class="value === item[itemKey] ? 'tsfont-down' : 'tsfont-right'" aria-hidden="true"></span>
+        <span class="ts-step-list-chevron" :class="isExpanded(item) ? 'tsfont-drop-down' : 'tsfont-drop-right'" aria-hidden="true"></span>
         <div class="ts-step-list-title">
           <slot
             name="header"
             :item="item"
             :index="index"
-            :isExpanded="value === item[itemKey]"
+            :isExpanded="isExpanded(item)"
           ></slot>
         </div>
         <div v-if="$scopedSlots.meta" class="ts-step-list-meta">
@@ -30,11 +30,11 @@
             name="meta"
             :item="item"
             :index="index"
-            :isExpanded="value === item[itemKey]"
+            :isExpanded="isExpanded(item)"
           ></slot>
         </div>
       </div>
-      <div v-if="value === item[itemKey]" class="ts-step-list-content">
+      <div v-if="isExpanded(item)" class="ts-step-list-content">
         <slot
           name="content"
           :item="item"
@@ -51,12 +51,22 @@ export default {
   props: {
     itemList: { type: Array, default: () => [] },
     itemKey: { type: String, default: 'id' },
-    value: { type: [String, Number], default: null }
+    value: { type: [String, Number, Array], default: null }
   },
   methods: {
-    /** 由父组件控制唯一展开项，收起时返回空值。 */
+    /** 数组允许多项同时展开，单值保持原有互斥行为。 */
+    isExpanded(item) {
+      const key = item[this.itemKey];
+      return Array.isArray(this.value) ? this.value.includes(key) : this.value === key;
+    },
+    /** 只切换当前项，返回新数组以保留父组件对展开状态的控制。 */
     toggle(item) {
-      this.$emit('input', this.value === item[this.itemKey] ? null : item[this.itemKey]);
+      const key = item[this.itemKey];
+      if (Array.isArray(this.value)) {
+        this.$emit('input', this.isExpanded(item) ? this.value.filter(id => id !== key) : [...this.value, key]);
+      } else {
+        this.$emit('input', this.value === key ? null : key);
+      }
     }
   }
 };
