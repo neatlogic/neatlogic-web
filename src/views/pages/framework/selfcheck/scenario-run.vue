@@ -1,17 +1,27 @@
 <template>
   <div>
-    <TsContain>
+    <TsContain topLeftWidth="1fr" topRightWidth="max-content">
       <template v-slot:navigation>
         <span v-if="$hasBack()" class="tsfont-left text-action" @click="$back()">{{ $getFromPage() }}</span>
       </template>
       <template v-slot:topLeft>
-        <span>{{ pageTitle }}</span>
+        <span class="text-bold">{{ pageTitle }}</span>
         <CommonStatus
           v-if="isRunMode && runData.status"
           class="ml-xs"
           :statusName="getStatusText(runData.status)"
           :statusValue="getCommonStatusValue(runData.status)"
         ></CommonStatus>
+        <span v-if="isRunMode" class="ml-md">
+          <span class="text-grey mr-xs">{{ $t('page.starttime') }}</span>
+          <span v-if="runData.startTime != null">{{ runData.startTime | formatDate }}</span>
+          <span v-else>-</span>
+        </span>
+        <span v-if="isRunMode" class="ml-md">
+          <span class="text-grey mr-xs">{{ $t('page.endtime') }}</span>
+          <span v-if="runData.endTime != null">{{ runData.endTime | formatDate }}</span>
+          <span v-else>-</span>
+        </span>
       </template>
       <template v-slot:topRight>
         <div class="action-group">
@@ -32,7 +42,6 @@
       <template v-slot:content>
         <Loading :loadingShow="loading" type="fix"></Loading>
         <div class="padding-md mb-md">
-          <div class="fz20 text-bold mb-sm">{{ pageTitle }}</div>
           <div v-if="!isRunMode && scenarioData.description" class="text-grey text-word-break mb-md">{{ scenarioData.description }}</div>
           <Row :gutter="24" type="flex" align="middle">
             <Col
@@ -42,7 +51,8 @@
               class="mb-sm"
             >
               <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.stepview.total') }}</span>
-              <Badge :text="String(totalCount)" type="primary"></Badge>
+              <Badge v-if="totalCount > 0" :text="String(totalCount)" type="primary"></Badge>
+              <span v-else>-</span>
             </Col>
             <Col
               v-if="!isRunMode"
@@ -52,7 +62,8 @@
               class="mb-sm"
             >
               <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.stepview.active') }}</span>
-              <Badge :text="String(activeCount)" type="success"></Badge>
+              <Badge v-if="activeCount > 0" :text="String(activeCount)" type="success"></Badge>
+              <span v-else>-</span>
             </Col>
             <template v-else>
               <Col
@@ -62,7 +73,8 @@
                 class="mb-sm"
               >
                 <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.stepview.completed') }}</span>
-                <Badge :text="String(completedCount)" type="info"></Badge>
+                <Badge v-if="completedCount > 0" :text="String(completedCount)" type="info"></Badge>
+                <span v-else>-</span>
               </Col>
               <Col
                 :xs="12"
@@ -71,7 +83,8 @@
                 class="mb-sm"
               >
                 <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.stepview.success') }}</span>
-                <Badge :text="String(successCount)" type="success"></Badge>
+                <Badge v-if="successCount > 0" :text="String(successCount)" type="success"></Badge>
+                <span v-else>-</span>
               </Col>
               <Col
                 :xs="12"
@@ -80,7 +93,8 @@
                 class="mb-sm"
               >
                 <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.stepview.failed') }}</span>
-                <Badge :text="String(failedCount)" type="error"></Badge>
+                <Badge v-if="failedCount > 0" :text="String(failedCount)" type="error"></Badge>
+                <span v-else>-</span>
               </Col>
               <Col
                 v-if="skippedCount || abortedCount"
@@ -127,61 +141,22 @@
           {{ $t('term.framework.selfcheck.runloadfailed') }}
           <span class="text-href ml-xs" @click="retryRunQuery">{{ $t('page.retry') }}</span>
         </div>
-        <div v-if="isRunMode && runData.errorMessage" class="bg-op radius-md padding-md mb-md text-error text-word-break">
+        <div v-if="isRunMode && runData.errorMessage" class="padding-md mb-md text-error text-word-break">
           <span class="tsfont-warning-s mr-xs" aria-hidden="true"></span>{{ runData.errorMessage }}
         </div>
-        <div class="bg-op radius-md padding-md">
+        <div class="padding-md">
           <div class="flex-between mb-sm">
-            <span class="fz16">{{ $t(isRunMode ? 'term.framework.selfcheck.stepview.results' : 'term.framework.selfcheck.stepview.prepare') }}</span>
+            <span class="fz16">{{ $t(isRunMode ? 'term.framework.selfcheck.stepview.results' : 'term.framework.selfcheck.checkitem') }}</span>
             <Button v-if="stepItemList.length > 1" type="text" @click="toggleAll">
               <span :class="allExpanded ? 'tsfont-drop-down' : 'tsfont-drop-right'">{{ $t(allExpanded ? 'page.putawayall' : 'page.expandall') }}</span>
             </Button>
           </div>
-          <TsStepList :value="expandedItemIds" :itemList="stepItemList" @input="setExpandedItems">
-            <template v-slot:header="{ item }">
-              <div class="fz16 text-bold">{{ item.apiName || item.apiToken || '-' }}</div>
-              <div v-if="item.apiName && item.apiToken && item.apiName !== item.apiToken" class="text-grey fz10 mt-xs">{{ item.apiToken }}</div>
-            </template>
-            <template v-slot:meta="{ item }">
-              <span v-if="item.apiRisk === 'EXTERNAL_EFFECT'" class="text-warning tsfont-warning-s">{{ $t('term.framework.selfcheck.real') }}</span>
-              <span v-if="item.executionConfig && (item.executionConfig.pollInterval || item.executionConfig.pollTimeout)">
-                {{ $t(item.executionConfig.pollInterval ? 'term.framework.selfcheck.interval' : 'term.framework.selfcheck.limit') }}
-                {{ item.executionConfig.pollInterval || item.executionConfig.pollTimeout }} {{ $t('page.second') }} ·
-                <span v-if="isRunMode">{{ (item.attempts || []).length }}/</span>{{ item.executionConfig.maxAttempts }} {{ $t('page.times') }}
-              </span>
-              <template v-if="isRunMode">
-                <CommonStatus :statusName="getStatusText(item.status)" :statusValue="getCommonStatusValue(item.status)"></CommonStatus>
-                <span>
-                  <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.duration') }}</span>
-                  <template v-if="item.durationMs != null">{{ item.durationMs | formatTimeCost({ unitNumber: 1, unit: 'millisecond' }) }}</template>
-                  <template v-else>-</template>
-                </span>
-                <div v-if="item.cleanupStatus" class="flex-start">
-                  <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.cleanupstatus') }}</span>
-                  <CommonStatus :statusName="getStatusText(item.cleanupStatus)" :statusValue="getCommonStatusValue(item.cleanupStatus)"></CommonStatus>
-                </div>
-              </template>
-              <template v-else>
-                <div class="flex-start">
-                  <span class="text-grey mr-xs">{{ $t('page.isactive') }}</span>
-                  <CommonStatus :statusValue="isActive(item) ? 'succeed' : 'saved'" :statusName="$t(isActive(item) ? 'page.yes' : 'page.no')"></CommonStatus>
-                </div>
-                <div class="flex-start">
-                  <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.scriptstatus') }}</span>
-                  <CommonStatus :statusValue="isScriptValid(item) ? 'succeed' : 'failed'" :statusName="$t(isScriptValid(item) ? 'term.framework.selfcheck.valid' : 'term.framework.selfcheck.invalid')"></CommonStatus>
-                </div>
-              </template>
-            </template>
-            <template v-slot:content="{ item }">
-              <SelfCheckExecutionResult
-                v-if="isRunMode"
-                :key="item.id"
-                :result="item"
-                :stepMode="true"
-              ></SelfCheckExecutionResult>
-              <ScenarioItemPreview v-else :key="item.id" :item="item"></ScenarioItemPreview>
-            </template>
-          </TsStepList>
+          <ScenarioSteps
+            :value="expandedItemIds"
+            :itemList="stepItemList"
+            :isRunMode="isRunMode"
+            @input="setExpandedItems"
+          ></ScenarioSteps>
           <div v-if="!loading && !refreshFailed && !stepItemList.length" class="text-grey padding-md text-center">
             {{ $t(isRunMode && isAutoRefreshing ? 'term.framework.selfcheck.stepview.waiting' : 'page.nodata') }}
           </div>
@@ -205,10 +180,8 @@ export default {
   name: 'SelfCheckScenarioRun',
   components: {
     TsContain: () => import('@/resources/components/TsContain/TsContain.vue'),
-    TsStepList: () => import('@/resources/components/TsStepList/TsStepList.vue'),
-    UserCard: () => import('@/resources/components/UserCard/UserCard.vue'),
-    ScenarioItemPreview: () => import('./scenario-item-preview.vue'),
-    SelfCheckExecutionResult: () => import('./execution-result.vue')
+    ScenarioSteps: () => import('./scenario-steps.vue'),
+    UserCard: () => import('@/resources/components/UserCard/UserCard.vue')
   },
   mixins: [runDisplay],
   data() {
@@ -394,6 +367,8 @@ export default {
       try {
         const res = await this.$api.framework.selfcheck.createRun(run);
         if (pageVersion === this.pageVersion && res.Status === 'OK' && res.Return && res.Return.runId) {
+          // 首次执行和重跑只切换运行记录，返回时保留原列表入口。
+          this.$skipHistory();
           await this.$router.replace({ name: 'scenario-run', query: { scenarioId: run.scenarioId, runId: res.Return.runId } });
         }
       } catch (error) {
@@ -407,10 +382,6 @@ export default {
     /** 沿用后端激活开关，不创建额外的显示字段。 */
     isActive(item) {
       return item.isActive === 1 || item.isActive === true;
-    },
-    /** 脚本有效性由后端配置快照直接决定。 */
-    isScriptValid(item) {
-      return item.isScriptValid === 1 || item.isScriptValid === true;
     },
     /** 按自动刷新间隔更新公共倒计时钟。 */
     startRefreshCountdown() {

@@ -47,46 +47,34 @@
           </TsFormItem>
         </div>
         <TsFormItem :label="$t('term.framework.selfcheck.checkitem')" :required="true">
-          <div class="action-group mb-md">
-            <span class="action-item tsfont-plus text-action" @click="addItem">{{ $t('term.framework.selfcheck.checkitem') }}</span>
-            <span v-if="hasInvalidItem" class="action-item text-error tsfont-warning-s">{{ $t('term.framework.selfcheck.invaliditemtip') }}</span>
+          <div class="flex-between mb-sm">
+            <div class="action-group">
+              <span class="action-item tsfont-plus text-action" @click="addItem">{{ $t('term.framework.selfcheck.checkitem') }}</span>
+              <span v-if="hasInvalidItem" class="action-item text-error tsfont-warning-s">{{ $t('term.framework.selfcheck.invaliditemtip') }}</span>
+            </div>
+            <Button v-if="scenarioData.itemList.length > 1" type="text" @click="toggleAll">
+              <span :class="allExpanded ? 'tsfont-drop-down' : 'tsfont-drop-right'">{{ $t(allExpanded ? 'page.putawayall' : 'page.expandall') }}</span>
+            </Button>
           </div>
-          <TsTable
-            :theadList="theadList"
-            :tbodyList="scenarioData.itemList"
-            :hideAction="true"
-            :canDrag="true"
-            @updateRowSort="updateRowSort"
+          <ScenarioSteps
+            v-if="scenarioData.itemList.length"
+            v-model="expandedItemIds"
+            :itemList="scenarioData.itemList"
+            editable
+            @reorder="updateRowSort"
           >
-            <template v-slot:target="{ row }">
-              <span>{{ getTargetName(row) }}</span>
-              <span v-if="row.apiName && row.apiName !== row.apiToken" class="text-grey ml-xs">{{ row.apiToken }}</span>
-            </template>
-            <template v-slot:strategy="{ row }">
-              <span v-if="row.executionConfig && row.executionConfig.pollInterval">
-                {{ $t('term.framework.selfcheck.interval') }} {{ row.executionConfig.pollInterval }} {{ $t('page.second') }} / {{ row.executionConfig.maxAttempts }} {{ $t('page.times') }}
-              </span>
-              <span v-else>{{ $t('term.framework.selfcheck.once') }}</span>
-              <div v-if="row.apiRisk === 'EXTERNAL_EFFECT'" class="text-warning">{{ $t('term.framework.selfcheck.real') }}</div>
-              <div v-if="row.executionConfig && row.executionConfig.stopOnFailure" class="text-grey">{{ $t('term.framework.selfcheck.stop') }}</div>
-            </template>
-            <template v-slot:isActive="{ row }">
-              <span v-if="row.isActive === 1 || row.isActive === true" class="text-success">{{ $t('page.yes') }}</span>
-              <span v-else class="text-grey">{{ $t('page.no') }}</span>
-            </template>
-            <template v-slot:isScriptValid="{ row }">
-              <span v-if="row.isScriptValid === true || row.isScriptValid === 1" class="text-success tsfont-check">{{ $t('term.framework.selfcheck.valid') }}</span>
-              <span v-else class="text-error tsfont-close">{{ $t('term.framework.selfcheck.invalid') }}</span>
-            </template>
-            <template v-slot:action="{ row, index }">
-              <div class="tstable-action">
-                <ul class="tstable-action-ul">
-                  <li class="tsfont-edit" @click="editItem(row, index)">{{ $t('page.edit') }}</li>
-                  <li class="tsfont-trash-o" @click="deleteItem(index)">{{ $t('page.delete') }}</li>
-                </ul>
+            <template v-slot:actions="{ item, index }">
+              <div class="action-group ml-md">
+                <Button type="text" @click="editItem(item, index)">
+                  <span class="tsfont-edit">{{ $t('page.edit') }}</span>
+                </Button>
+                <Button type="text" @click="deleteItem(index)">
+                  <span class="tsfont-trash-o">{{ $t('page.delete') }}</span>
+                </Button>
               </div>
             </template>
-          </TsTable>
+          </ScenarioSteps>
+          <div v-else class="text-grey padding-md text-center">{{ $t('page.nodata') }}</div>
         </TsFormItem>
       </template>
     </TsContain>
@@ -100,13 +88,13 @@
   </div>
 </template>
 <script>
-import { invalidConditionStep } from './selfcheck-condition.js';
+import { brokenStepDependency, invalidConditionStep } from './selfcheck-condition.js';
 
 export default {
   name: 'SelfCheckScenarioEdit',
   components: {
     TsContain: () => import('@/resources/components/TsContain/TsContain.vue'),
-    TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
+    ScenarioSteps: () => import('./scenario-steps.vue'),
     TsFormItem: () => import('@/resources/plugins/TsForm/TsFormItem'),
     TsFormInput: () => import('@/resources/plugins/TsForm/TsFormInput'),
     TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch'),
@@ -125,13 +113,7 @@ export default {
       editingItem: null,
       saving: false,
       statusUpdating: false,
-      theadList: [
-        { key: 'target', title: this.$t('term.framework.selfcheck.target') },
-        { key: 'strategy', title: this.$t('term.framework.selfcheck.strategy') },
-        { key: 'isActive', title: this.$t('page.isactive') },
-        { key: 'isScriptValid', title: this.$t('term.framework.selfcheck.scriptstatus') },
-        { key: 'action' }
-      ]
+      expandedItemIds: []
     };
   },
   created() {
@@ -145,6 +127,14 @@ export default {
         if (res.Status === 'OK') {
           const data = res.Return || {};
           data.itemList = data.itemList || [];
+          // 保存后新增项获得正式 ID，按提交顺序恢复展开位置。
+          const expanded = this.scenarioData.itemList.map(item => this.expandedItemIds.includes(item.id || item.draftId));
+          if (expanded.length) {
+            this.expandedItemIds = data.itemList.filter((item, index) => expanded[index]).map(item => item.id);
+          } else {
+            const first = data.itemList.find(item => item.isActive) || data.itemList[0];
+            this.expandedItemIds = first ? [first.id] : [];
+          }
           this.scenarioData = data;
           this.resetSort();
         }
@@ -161,7 +151,9 @@ export default {
         if (this.editingItem.index > -1) {
           this.$set(this.scenarioData.itemList, this.editingItem.index, item);
         } else {
+          item.draftId = this.$utils.setUuid();
           this.scenarioData.itemList.push(item);
+          this.expandedItemIds.push(item.draftId);
         }
         this.resetSort();
       }
@@ -173,14 +165,28 @@ export default {
         content: this.$t('dialog.content.deleteconfirm', { target: this.getTargetName(this.scenarioData.itemList[index]) }),
         btnType: 'error',
         'on-ok': vnode => {
-          this.scenarioData.itemList.splice(index, 1);
+          const [removed] = this.scenarioData.itemList.splice(index, 1);
+          this.expandedItemIds = this.expandedItemIds.filter(id => id !== (removed.id || removed.draftId));
           this.resetSort();
           vnode.isShow = false;
         }
       });
     },
-    updateRowSort(event, list) {
-      this.scenarioData.itemList = (list || []).slice();
+    /** 只修改展开状态，预览不改变检查项配置。 */
+    toggleAll() {
+      this.expandedItemIds = this.allExpanded ? [] : this.scenarioData.itemList.map(item => item.id || item.draftId);
+    },
+    /** 仅接收保留上游依赖的排序，拒绝时拖拽组件沿用原列表。 */
+    updateRowSort(list) {
+      const conflict = brokenStepDependency(this.scenarioData.itemList, list);
+      if (conflict) {
+        this.$Message.warning(this.$t('term.framework.selfcheck.sortdependency', {
+          target: this.getTargetName(conflict.item),
+          variable: conflict.name
+        }));
+        return;
+      }
+      this.scenarioData.itemList = list;
       this.resetSort();
     },
     resetSort() {
@@ -308,6 +314,10 @@ export default {
     }
   },
   computed: {
+    /** 已删除检查项不参与展开状态判断。 */
+    allExpanded() {
+      return this.scenarioData.itemList.length > 0 && this.scenarioData.itemList.every(item => this.expandedItemIds.includes(item.id || item.draftId));
+    },
     activeItemList() {
       return this.scenarioData.itemList.filter(item => item.isActive === 1 || item.isActive === true);
     },

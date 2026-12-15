@@ -64,7 +64,7 @@ export default {
   methods: {
     /** 以稳定检查项标识隔离只读编辑器模型。 */
     modelUri(type) {
-      return `inmemory://selfcheck/scenario-preview/${this.item.id}/${type}`;
+      return `inmemory://selfcheck/scenario-preview/${this.item.id || this.item.draftId}/${type}`;
     }
   },
   computed: {
