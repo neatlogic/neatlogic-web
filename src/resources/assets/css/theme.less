@@ -2,6 +2,9 @@
 
 @import (reference) './variable.less';
 
+// 局部皮肤预览不需要加载全局导航图片。
+@includeNavigationImages: true;
+
 .theme(
   @type,
   @op-color,
@@ -121,7 +124,7 @@
     background-color: @top-bg-color;
     color: @default-op;
 
-    .topnav-logo {
+    .topnav-logo when (@includeNavigationImages) {
       background-image: url('@img-module/img/common/logo_big_dark.png');
     }
 
@@ -3786,7 +3789,7 @@
     background-color: var(--border-color, @border-color-base);
   }
 
-  .module-img {
+  .module-img when (@includeNavigationImages) {
     background-image: url('@img-module/img/module/navigation/framework-default.png');
   }
 
@@ -4281,7 +4284,8 @@
 @default-type: 'white';
 @dark-type: 'dark';
 
-html {
+// 主题配置页在两栏内复用同一套皮肤，避免预览与实际组件配色不一致。
+.lightSkin() {
   .theme(
     @default-type,
     @default-op,
@@ -4351,8 +4355,9 @@ html {
     @default-bg-dark-grey,
     @default-dot-color
   );
+}
 
-  &.theme-dark {
+.darkSkin() {
     .theme(
       @dark-type,
       @dark-op,
@@ -4422,5 +4427,12 @@ html {
       @dark-bg-dark-grey,
       @dark-dot-color
     );
+}
+
+html {
+  .lightSkin();
+
+  &.theme-dark {
+    .darkSkin();
   }
 }

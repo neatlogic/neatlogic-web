@@ -8,7 +8,6 @@ import globalsearch from './globalsearch';
 import inspect from './inspect';
 import process from './process';
 import report from './report';
-import rdm from './rdm';
 import documentonline from './documentonline';
 
 let moduleApiConfig = {
@@ -22,7 +21,6 @@ let moduleApiConfig = {
   inspect: inspect,
   process: process,
   report: report,
-  rdm: rdm,
   documentonline: documentonline
 };
 try {

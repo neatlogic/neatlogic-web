@@ -8,30 +8,28 @@
     </template>
     <template v-slot:content>
       <Loading :loading-show="!isShow" type="fix"></Loading>
-      <div class="bg-op radius-lg">
-        <Row>
-          <Col span="12">
-            <div class="colTitle">{{ $t('page.themelight') }}</div>
-            <ThemeTypeList
-              v-if="isShow"
-              ref="light"
-              :list="light"
-              :type="'light'"
-              class="padding"
-            ></ThemeTypeList>
-          </Col>
-          <Col span="12">
-            <div class="colTitle">{{ $t('page.themedark') }}</div>
-            <ThemeTypeList
-              v-if="isShow"
-              ref="dark"
-              :list="dark"
-              :type="'dark'"
-              class="padding"
-            ></ThemeTypeList>
-          </Col>
-        </Row>
-      </div>
+      <Row type="flex" class="radius-lg">
+        <Col span="12" class="preview-light" :style="previewVariables(light)">
+          <div class="colTitle">{{ $t('page.themelight') }}</div>
+          <ThemeTypeList
+            v-if="isShow"
+            ref="light"
+            :list="light"
+            :type="'light'"
+            class="padding"
+          ></ThemeTypeList>
+        </Col>
+        <Col span="12" class="preview-dark" :style="previewVariables(dark)">
+          <div class="colTitle">{{ $t('page.themedark') }}</div>
+          <ThemeTypeList
+            v-if="isShow"
+            ref="dark"
+            :list="dark"
+            :type="'dark'"
+            class="padding"
+          ></ThemeTypeList>
+        </Col>
+      </Row>
     </template>
   </TsContain>
 </template>
@@ -72,6 +70,16 @@ export default {
   beforeDestroy() {},
   destroyed() {},
   methods: {
+    // 只在当前栏覆盖皮肤变量，清空配置时回退到本栏默认值。
+    previewVariables(list) {
+      const variables = {};
+      list.forEach(item => {
+        if (item.type === 'common') {
+          variables[item.param] = item.value || 'initial';
+        }
+      });
+      return variables;
+    },
     getTheme(config) {
       let json = {
         light: config.light,
@@ -255,8 +263,26 @@ export default {
 };
 </script>
 <style lang="less" scoped>
-.noboderLeft {
-  border-left: 0px solid #ccc;
+@import (reference) '~@/resources/assets/css/theme.less';
+@includeNavigationImages: false;
+
+.preview-light {
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+  background-color: @default-op;
+  ::v-deep {
+    .lightSkin();
+    color: @default-text;
+  }
+}
+.preview-dark {
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
+  background-color: @dark-op;
+  ::v-deep {
+    .darkSkin();
+    color: @dark-text;
+  }
 }
 .colTitle {
   text-align: center;

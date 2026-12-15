@@ -11,31 +11,28 @@
       @wheel.passive="lockScroll"
       @mouseup="$emit('selection', $refs.codeContent)"
     >
-      <!-- 等待首行时保留同一个提示，后台轮询不切换日志框的布局。 -->
+      <!-- 首屏和上翻时显示加载动画，空页轮询期间保留静态提示。 -->
       <div
         v-if="loadingHistory || (!complete && !retryLog && !logContentList.length)"
         class="isLoading text-default tips"
         :class="{'history-loading': loadingHistory}"
       >
-        <Icon type="ios-loading" size="18" class="loading"></Icon>
+        <Icon
+          v-if="loadingHistory || !logData"
+          type="ios-loading"
+          size="18"
+          class="loading"
+        ></Icon>
+        <Icon v-else type="ios-time-outline" size="18"></Icon>
         {{ $t('page.loading') }}
       </div>
       <div ref="codeContent">
-        <div
+        <LogRow
           v-for="(log, index) in logContentList"
           :key="index"
-          :class="log.anchor && ('content_'+ log.anchor).replace(/[-\.\/]+?/gi, '_')"
-          class="content-grid"
-        >
-          <div class="text-grey">{{ log.time }}</div>
-          <div
-            v-if="htmlContent"
-            v-dompurify-html="log.content"
-            class="content"
-            :class="getContentClass(log.type)"
-          ></div>
-          <div v-else class="content" :class="getContentClass(log.type)">{{ log.content }}</div>
-        </div>
+          :log="log"
+          :htmlContent="htmlContent"
+        ></LogRow>
         <slot name="tail" :data="logData"></slot>
       </div>
     </div>
@@ -52,8 +49,11 @@
 </template>
 
 <script>
+import LogRow from './log-row.vue';
+
 // 只消费日志页协议；请求归属、交互动作和页面尺寸由调用方决定。
 export default {
+  components: { LogRow },
   props: {
     loadLog: { type: Function, required: true },
     htmlContent: Boolean,
@@ -169,8 +169,8 @@ export default {
         if (direction === 'up' && lines.length && Number.isFinite(offset)) {
           const row = this.$refs.codeContent.children[lines.length];
           if (row) viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
-        } else if (direction === 'down' && this.isAutoScroll) {
-          // 滚动整个日志容器，包含日志最后一行之后的交互控件。
+        } else if (direction === 'down' && lines.length && this.isAutoScroll) {
+          // 空轮询不触发滚动，异步交互控件的高度变化由 ResizeObserver 处理。
           this.scrollToBottom();
         }
       } finally {
@@ -272,9 +272,34 @@ export default {
         : this.logContentList.map(line => line.time + ' ' + line.content).join('\n');
       this.$utils.copyText(null, text);
     },
-    // 按 Runner 日志级别着色。
-    getContentClass(type) {
-      return {FINE: 'text-success', INFO: 'text-info', ERROR: 'text-error', WARN: 'text-warning'}[type];
+    // 选区边界有文字交集才纳入对应整行，忽略拖选到下一行开头但未选中该行文字的情况。
+    getSelectedLogs(range) {
+      const elements = this.$refs.codeContent.children;
+      const rowRange = range.cloneRange();
+      const containsSelectedText = element => {
+        if (!range.intersectsNode(element)) return false;
+        rowRange.selectNodeContents(element);
+        if (range.compareBoundaryPoints(Range.START_TO_START, rowRange) > 0) {
+          rowRange.setStart(range.startContainer, range.startOffset);
+        }
+        if (range.compareBoundaryPoints(Range.END_TO_END, rowRange) < 0) {
+          rowRange.setEnd(range.endContainer, range.endOffset);
+        }
+        return rowRange.toString().length > 0;
+      };
+      let firstIndex = 0;
+      let lastIndex = this.logContentList.length - 1;
+      while (firstIndex <= lastIndex && !containsSelectedText(elements[firstIndex])) firstIndex++;
+      if (firstIndex > lastIndex) return null;
+      while (lastIndex > firstIndex && !containsSelectedText(elements[lastIndex])) lastIndex--;
+
+      const selectedLogRows = this.logContentList.slice(firstIndex, lastIndex + 1);
+      // 富文本正文取实际渲染的文字，保持与日志预览一致并避免将 HTML 标签传给分析接口。
+      const selectedLog = selectedLogRows.map((log, index) => {
+        const content = elements[firstIndex + index].lastElementChild.innerText;
+        return log.time ? `${log.time} ${content}` : content;
+      }).join('\n');
+      return { firstIndex, lastIndex, selectedLogRows, selectedLog };
     }
   },
   computed: {
@@ -302,16 +327,9 @@ export default {
 </script>
 
 <style lang="less" scoped>
-.content-grid {
-  display: grid;
-  grid-template-columns: var(--log-time-width, minmax(8ch, max-content)) minmax(0, 1fr);
-  column-gap: var(--log-column-gap, 1ch);
-}
-.content, .codeContain {
+.codeContain {
   white-space: pre-wrap;
   word-break: break-all;
-}
-.codeContain {
   height: 100%;
   max-height: var(--log-max-height, none);
   overflow: auto;
@@ -328,7 +346,15 @@ export default {
     text-align: right;
     padding: 0 16px;
   }
-  .isLoading { text-align: center; opacity: 0.8; }
+  .isLoading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 26px;
+    white-space: normal;
+    opacity: 0.8;
+  }
   .history-loading {
     position: absolute;
     top: 16px;

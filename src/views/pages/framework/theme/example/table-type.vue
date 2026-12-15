@@ -1,6 +1,6 @@
 <template>
-  <div class="padding" :class="type">
-    <TsTable v-bind="tableConfig" :theadList="theadList"></TsTable>
+  <div class="padding">
+    <TsTable class="table-preview" v-bind="tableConfig" :theadList="theadList"></TsTable>
   </div>
 </template>
 <script>
@@ -39,149 +39,14 @@ export default {
           key: 'referenceCount',
           title: this.$t('page.count')
         }
-      ],
-      tableList: []
+      ]
     };
-  },
-  beforeCreate() {},
-  created() {},
-  beforeMount() {},
-  mounted() {
-    this.list.forEach(v => {
-      if (v.titleType === 'table' && v.value) {
-        this.tableList.push(v);
-      }
-    });
-    this.init();
-  },
-  beforeUpdate() {},
-  updated() {},
-  activated() {},
-  deactivated() {},
-  beforeDestroy() {},
-  destroyed() {},
-  methods: {
-    init() {
-      if (this.type === 'light') {
-        this.setProperty(this.tableList);
-      } else {
-        this.darkSetProperty(this.tableList);
-      }
-    },
-    setProperty(list) {
-      list.forEach(v => {
-        if (v.param === '--th-bg-color') {
-          document.body.style.setProperty('--light-thbg-color', v.value);
-        }
-        if (v.param === '--table-hover-color') {
-          document.body.style.setProperty('--light-tableHover', v.value);
-        }
-
-        if (v.param === '--primary-grey') {
-          document.body.style.setProperty('--light-primaryGrey', v.value);
-        }
-      });
-    },
-    darkSetProperty(list) {
-      list.forEach(v => {
-        if (v.param === '--th-bg-color') {
-          document.body.style.setProperty('--dark-thbg-color', v.value);
-        }
-        if (v.param === '--table-hover-color') {
-          document.body.style.setProperty('--dark-tableHover', v.value);
-        }
-
-        if (v.param === '--primary-grey') {
-          document.body.style.setProperty('--dark-primaryGrey', v.value);
-        }
-      });
-    }
-  },
-  filter: {},
-  computed: {},
-  watch: {
-    'item.value': {
-      handler(val) {
-        this.init();
-      },
-      deep: true,
-      immediate: true
-    }
   }
 };
 </script>
 <style lang="less" scoped>
-.dark {
-  .bg-table {
-    background: var(--dark-tableHover, #ecedf0) !important;
-  }
-  ::v-deep .tstable-body {
-    thead,
-    th {
-      background: var(--dark-thbg-color, #151824) !important;
-    }
-    tbody > tr.selected {
-      background: var(--dark-primaryGrey, #e7f0ff) !important;
-    }
-    tbody > tr:hover,
-    .tstable-tr:hover {
-      background: var(--dark-tableHover, #ecedf0) !important;
-    }
-    &.selected {
-      background: var(--dark-primaryGrey, #e7f0ff) !important;
-      .action-bg {
-        background: var(--dark-primaryGrey, #e7f0ff) !important;
-      }
-      .tstable-action {
-        .tstable-action-ul {
-          background: var(--dark-primaryGrey, #e7f0ff) !important;
-          .mask {
-            background: var(--dark-primaryGrey, #e7f0ff) !important;
-          }
-        }
-      }
-    }
-  }
-}
-.light {
-  .bg-table {
-    background: var(--light-tableHover, #eff0f3) !important;
-  }
-  .bg-table-header {
-    background-color: var(--light-thbg-color, #eff0f3) !important;
-  }
-  ::v-deep .tstable-body {
-    thead,
-    th {
-      background: var(--light-thbg-color, #eff0f3) !important;
-    }
-    tbody > tr.selected {
-      background: var(--light-primaryGrey, #e7f0ff) !important;
-    }
-    tbody > tr:hover,
-    .tstable-tr:hover {
-      background: var(--light-tableHover, #eff0f3) !important;
-    }
-    &.selected {
-      background: var(--light-primaryGrey, #e7f0ff) !important;
-      .action-bg {
-        background: var(--light-primaryGrey, #e7f0ff) !important;
-      }
-      .tstable-action {
-        .tstable-action-ul {
-          background: var(--light-primaryGrey, #e7f0ff) !important;
-          .mask {
-            background: var(--light-primaryGrey, #e7f0ff) !important;
-          }
-        }
-      }
-    }
-    > tr {
-      &:hover,
-      &.selected:hover {
-        background: var(--light-tableHover, #eff0f3) !important;
-      }
-    }
-  }
+// 全局表格可能只启用边框，示例始终展示斑马色，保留悬停和选中效果。
+.table-preview ::v-deep .tstable-body > tbody > tr:nth-of-type(odd):not(:hover):not(.selected) {
+  background-color: var(--table-stripe-color);
 }
 </style>

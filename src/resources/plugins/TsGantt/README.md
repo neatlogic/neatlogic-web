@@ -231,4 +231,4 @@ const options = {
 | `svg_utils.js` | SVG 创建、动画与 DOM 事件辅助方法。 |
 | `gantt.less` | 甘特图主题和布局样式。 |
 
-现有接入示例：[研发任务列表甘特图](../../../views/pages/rdm/project/viewtab/components/issue-list-gantt.vue)，包含任务数据转换、日期保存、视图切换、左右表格滚动联动及尺寸调整。
+现有接入示例：[研发任务列表甘特图](../../../community-module/rdm/pages/project/viewtab/components/issue-list-gantt.vue)，包含任务数据转换、日期保存、视图切换、左右表格滚动联动及尺寸调整。

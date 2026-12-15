@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { JSDOM } = require('jsdom');
+const { compileTemplate } = require('vue/compiler-sfc');
 
 const dom = new JSDOM('<body></body>', {runScripts: 'outside-only', url: 'http://localhost'});
 const { window } = dom;
@@ -24,16 +25,43 @@ const folder = resolve(__dirname, '../detail/logcomponents');
 function component(name, children = {}, bindings = {}) {
   const source = readFileSync(resolve(folder, name + '.vue'), 'utf8');
   const script = source.split('<script>')[1].split('</script>')[0].replace(/^import .*$/gm, '').replace('export default', 'return');
-  const imports = {download: {}, ...bindings};
+  const imports = {download: {}, ImportComponent: {autoexecLogAiSelection: children.LogAiSelection}, ...bindings};
   const options = window.Function(...Object.keys(imports), script)(...Object.values(imports));
   options.components = {...options.components, ...children};
+  // 日志行使用函数式模板，按实际 props 和 data 渲染。
+  if (source.includes('<template functional>')) {
+    const template = source.split('<template functional>')[1].split('</template>')[0];
+    const {code} = compileTemplate({source: template, filename: name + '.vue', isFunctional: true, isProduction: true});
+    options.functional = true;
+    options.render = window.Function(code + '\nreturn render;')();
+  }
   if (source.includes('<template>')) Object.assign(options, Vue.compile(source.slice(source.indexOf('<template>') + 10, source.lastIndexOf('</template>'))));
   return options;
 }
 const Waitinput = component('waitinput');
 const ai = {render: h => h('span'), methods: {hideToolbar() {}}};
-const LogViewer = component('log-viewer');
+const LogViewer = component('log-viewer', {}, {LogRow: component('log-row')});
 const NodeLog = component('node-log', {Waitinput, LogAiSelection: ai}, {LogViewer});
+
+test('空页轮询保持静态等待提示，首行到达后才跟随日志滚动', async t => {
+  const pages = [[], [], [{time: '11:43:34', content: '首行日志'}]];
+  const loadLog = async () => ({Return: {lineList: pages.shift(), isRefresh: Number(pages.length > 0)}});
+  const app = new Vue({render: h => h(LogViewer, {props: {loadLog}})}).$mount();
+  t.after(() => app.$destroy());
+  const view = app.$children[0];
+  const scroll = t.mock.method(view, 'scrollToBottom', () => {});
+  await tick();
+  const waiting = app.$el.querySelector('.isLoading');
+  assert.ok(waiting);
+  assert.equal(waiting.querySelector('.loading'), null);
+  await view.getContent();
+  assert.equal(app.$el.querySelector('.isLoading'), waiting);
+  assert.equal(scroll.mock.callCount(), 0);
+  await view.getContent();
+  assert.equal(app.$el.querySelector('.isLoading'), null);
+  assert.match(app.$el.textContent, /首行日志/);
+  assert.equal(scroll.mock.callCount(), 1);
+});
 
 for (const intermediateStates of [[], ['running']]) {
   const transition = ['pending', ...intermediateStates, 'waitInput'].join(' → ');

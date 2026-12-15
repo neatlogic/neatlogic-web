@@ -1,8 +1,8 @@
 import axios from '../../http';
 
 const license = {
-  getLicense() {
-    return axios.get('/api/rest/license/get', {});
+  getLicense(params) {
+    return axios.get('/api/rest/license/get', { params });
   },
   updateLicense(license) {
     return axios.post('/anonymous/api/rest/license/update', {license: license}, {headers: {'Tenant': TENANT}});

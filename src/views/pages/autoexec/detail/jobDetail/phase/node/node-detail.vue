@@ -234,6 +234,7 @@
               :runnerData="runnerData"
               :mode="mode"
               :locationId="locationId"
+              :stdoutOperations="operationList || []"
               :isHasExtraInfo="!$utils.isEmptyObj(jobData.extraInfo)"
               @refresh="runnerAction('refresh')"
             ></NodeLog>

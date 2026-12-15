@@ -49,18 +49,23 @@
     <template v-slot:status="{ complete }">
       <div class="desc-div">{{ complete ? completedText : $t('page.loading') }}</div>
     </template>
-    <LogAiSelection ref="logAiSelection" :logContext="buildLogAiContext()"></LogAiSelection>
+    <component
+      :is="logAiSelectionComponent"
+      v-if="logAiSelectionComponent"
+      ref="logAiSelection"
+      :logContext="buildLogAiContext()"
+    ></component>
   </LogViewer>
 </template>
 <script>
 import download from '@/resources/directives/download.js';
+import ImportComponent from '@/views/components/import-component.js';
 import LogViewer from './log-viewer.vue';
 
 // 作业入口负责作业请求、下载、等待输入及选区上下文。
 export default {
   components: {
     LogViewer,
-    LogAiSelection: () => import('./log-ai-selection.vue'),
     Waitinput: () => import('./waitinput.vue')
   },
   directives: { download },
@@ -71,6 +76,7 @@ export default {
     runnerData: { type: Object }, //执行器信息
     mode: { type: String, default: 'page' }, //page或 dialog两种模式，主要用来决定日志框高度
     locationId: {type: String}, //定位行id
+    stdoutOperations: { type: Array, default: null },
     isHasExtraInfo: {type: Boolean} //是否有额外信息,主要用来计算内容高度
   },
   data() {
@@ -113,10 +119,72 @@ export default {
     changeEncoding(item) {
       this.encoding = item;
     },
+    // 只有标准输出入口提供步骤列表，并将选区扩展为完整日志行。
     handleLogSelection(container) {
       if (this.$refs.logAiSelection) {
-        this.$refs.logAiSelection.handleSelection(container, this.buildLogAiContext());
+        const resolveSelection = this.stdoutOperations ? this.getStdoutLogSelection : null;
+        this.$refs.logAiSelection.handleSelection(container, this.buildLogAiContext(), resolveSelection);
       }
+    },
+    // 固定选中的行和纯文本，助手打开后不受后续日志轮询影响。
+    getStdoutLogSelection(range) {
+      const viewer = this.$refs.viewer;
+      const selection = viewer.getSelectedLogs(range);
+      if (!selection) return null;
+      return {
+        selectedLog: selection.selectedLog,
+        selectedLogRows: selection.selectedLogRows,
+        ...this.getSelectedOperation(viewer.logContentList, selection.firstIndex, selection.lastIndex)
+      };
+    },
+    // 根据 Runner 起止标记区分单个工具、跨工具和无明确归属的选区。
+    getSelectedOperation(logs, firstIndex, lastIndex) {
+      const operationNames = new Map();
+      const collectNames = operations => {
+        for (const operation of operations || []) {
+          // 条件和循环容器也可能是 tool 类型，但不计入实际执行工具。
+          const isContainer = operation.name === 'native/IF-Block' || operation.name === 'native/LOOP-Block';
+          if (!isContainer && (operation.type === 'tool' || operation.type === 'script')) {
+            operationNames.set(`${operation.name}_${operation.id}`, operation.name);
+          }
+          collectNames(operation.ifList);
+          collectNames(operation.elseList);
+          collectNames(operation.operations);
+        }
+      };
+      collectNames(this.stdoutOperations);
+      if (!operationNames.size) return {};
+
+      const activeOperations = [];
+      let selectedOperation;
+      let hasBoundary = false;
+      for (let index = 0; index < logs.length; index++) {
+        if (index > lastIndex && hasBoundary) break;
+        const { anchor, content } = logs[index];
+        const boundary = /^------(START|END)--\[([^\]]+)\]/.exec(content);
+        const startOperation = anchor || (boundary?.[1] === 'START' ? boundary[2] : '');
+        const endOperation = boundary?.[1] === 'END' ? boundary[2] : '';
+        if (!hasBoundary && (startOperation || endOperation)) {
+          hasBoundary = true;
+          // 首屏可能从工具正文开始，首个结束标记可以确定此前的归属。
+          if (index >= firstIndex && operationNames.has(endOperation)) selectedOperation = endOperation;
+        }
+        if (index > lastIndex) continue;
+        if (startOperation) activeOperations.push(startOperation);
+        if (index >= firstIndex) {
+          // 条件与循环会嵌套日志标记，以最内层的执行步骤为准。
+          const operation = endOperation || activeOperations[activeOperations.length - 1];
+          if (operationNames.has(operation)) {
+            if (selectedOperation && selectedOperation !== operation) return { hasMultipleOperations: true };
+            selectedOperation = operation;
+          }
+        }
+        if (endOperation) {
+          const position = activeOperations.lastIndexOf(endOperation);
+          if (position >= 0) activeOperations.length = position;
+        }
+      }
+      return { selectedOperationName: operationNames.get(selectedOperation) || '' };
     },
     hideLogSelectionToolbar() {
       if (this.$refs.logAiSelection) {
@@ -154,6 +222,10 @@ export default {
     }
   },
   computed: {
+    // 商业模块注册选区组件后，才挂载日志 AI 入口。
+    logAiSelectionComponent() {
+      return ImportComponent.autoexecLogAiSelection;
+    },
     pending() {
       return this.nodeData?.status === 'pending';
     },
