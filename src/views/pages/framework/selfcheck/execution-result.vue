@@ -69,19 +69,16 @@
     </div>
     <component :is="resultComponent" v-if="resultComponent && result.responseSnapshot && typeof result.responseSnapshot === 'object'" :response="result.responseSnapshot"></component>
     <Tabs v-model="currentTab" :animated="false">
-      <TabPane :label="$t('page.request')" name="request">
-        <TsMonacoEditor
-          v-if="!stepMode || currentTab === 'request'"
-          :value="formatJson(result.requestSnapshot)"
-          codeMode="json"
-          height="260px"
-          :isReadOnly="true"
-          :isCopy="true"
+      <TabPane :label="$t('page.request')" name="request" :index="1">
+        <RequestPreview
+          v-if="currentTab === 'request'"
+          :value="result.requestSnapshot"
+          :truncated="result.requestTruncated"
           :modelUri="modelUri('request')"
           @ready="handleEditorReady('request')"
-        ></TsMonacoEditor>
+        ></RequestPreview>
       </TabPane>
-      <TabPane :label="$t('term.framework.selfcheck.responseverdict')" name="response">
+      <TabPane :label="$t('term.framework.selfcheck.responseverdict')" name="response" :index="2">
         <div class="mb-md text-word-break">
           <span class="text-grey mr-xs">{{ $t('term.framework.selfcheck.scriptresult') }}</span>
           <span v-if="scriptReturnNotice" class="text-grey">{{ $t(scriptReturnNotice) }}</span>
@@ -103,6 +100,7 @@
         v-if="result.attempts && result.attempts.length"
         :label="$t('term.framework.selfcheck.attempt') + ' (' + result.attempts.length + ')'"
         name="attempts"
+        :index="3"
       >
         <TsTable
           :theadList="attemptColumns"
@@ -119,7 +117,7 @@
           </template>
         </TsTable>
       </TabPane>
-      <TabPane :label="$t('term.framework.selfcheck.console')" name="console">
+      <TabPane :label="$t('term.framework.selfcheck.console')" name="console" :index="4">
         <TsTable
           :theadList="consoleTheadList"
           :tbodyList="consoleLogList"
@@ -127,19 +125,19 @@
           :fixedHeader="false"
         ></TsTable>
       </TabPane>
-      <TabPane v-if="result.executionConfig && result.executionConfig.conditionScript" :label="$t('term.framework.selfcheck.condition')" name="condition">
-        <TsMonacoEditor
-          v-if="currentTab === 'condition'"
-          :value="result.executionConfig.conditionScript"
-          codeMode="selfcheck-javascript"
-          height="200px"
-          :isReadOnly="true"
-          :isCopy="true"
-          :modelUri="modelUri('condition')"
-          :languageExtension="conditionExtension"
-        ></TsMonacoEditor>
+      <TabPane
+        v-if="result.executionConfig"
+        :label="$t('term.framework.selfcheck.strategy')"
+        name="strategy"
+        :index="5"
+      >
+        <ExecutionStrategyPreview
+          v-if="currentTab === 'strategy'"
+          :config="result.executionConfig"
+          :risk="result.apiRisk"
+        ></ExecutionStrategyPreview>
       </TabPane>
-      <TabPane :label="$t('term.framework.selfcheck.script')" name="script">
+      <TabPane :label="$t('term.framework.selfcheck.script')" name="script" :index="6">
         <TsMonacoEditor
           v-if="!stepMode || currentTab === 'script'"
           ref="scriptEditor"
@@ -168,6 +166,18 @@
           </li>
         </ul>
       </TabPane>
+      <TabPane
+        v-if="result.executionConfig && result.executionConfig.conditionScript"
+        :label="$t('term.framework.selfcheck.condition')"
+        name="condition"
+        :index="7"
+      >
+        <ConditionPreview
+          v-if="currentTab === 'condition'"
+          :config="result.executionConfig"
+          :modelUri="modelUri('condition')"
+        ></ConditionPreview>
+      </TabPane>
     </Tabs>
   </div>
 </template>
@@ -179,6 +189,9 @@ import { createSelfCheckLanguageExtension } from './selfcheck-language-extension
 export default {
   name: 'SelfCheckExecutionResult',
   components: {
+    RequestPreview: () => import('./request-preview.vue'),
+    ConditionPreview: () => import('./condition-preview.vue'),
+    ExecutionStrategyPreview: () => import('./execution-strategy-preview.vue'),
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
     TsMonacoEditor: () => import('@/resources/plugins/TsMonacoEditor/TsMonacoEditor.vue')
   },
@@ -269,10 +282,6 @@ export default {
     }
   },
   computed: {
-    /** 只读条件脚本使用与配置页相同的自检语言模式。 */
-    conditionExtension() {
-      return createSelfCheckLanguageExtension(null, key => this.$t(key), { condition: true });
-    },
     /** 由目标所属模块提供审计结果展示组件。 */
     resultComponent() {
       const extension = ComponentManager.getComponent('selfCheckTarget', this.result.apiToken);
@@ -337,6 +346,12 @@ export default {
     },
     scriptLanguageExtension() {
       return createSelfCheckLanguageExtension(null, key => this.$t(key));
+    }
+  },
+  watch: {
+    /** 删除条件后，避免仍选中已移除的页签。 */
+    'result.executionConfig.conditionScript'(script) {
+      if (!script && this.currentTab === 'condition') this.currentTab = 'request';
     }
   }
 };

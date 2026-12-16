@@ -34,7 +34,7 @@
         <div class="text-tip mt-xs">{{ $t('term.framework.selfcheck.polltip') }}</div>
       </div>
     </TsFormItem>
-    <TsFormItem :label="$t('term.framework.selfcheck.condition')">
+    <TsFormItem v-if="showCondition" :label="$t('term.framework.selfcheck.condition')">
       <StepCondition
         ref="condition"
         :config="config"
@@ -107,6 +107,8 @@ export default {
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue')
   },
   props: {
+    // 接口默认策略不依赖场景内的前序步骤。
+    showCondition: { type: Boolean, default: true },
     scenarioId: [String, Number],
     groups: { type: Array, required: true },
     previousItems: { type: Array, required: true },
@@ -152,7 +154,7 @@ export default {
         this.$Message.warning(this.$t('term.framework.selfcheck.invalidpoll'));
         return false;
       }
-      if (!this.$refs.condition || !this.$refs.condition.valid()) return false;
+      if (this.showCondition && (!this.$refs.condition || !this.$refs.condition.valid())) return false;
       const names = new Set();
       for (const output of this.config.outputs) {
         if (!validVariable(output.name) || !/^response(\.[a-zA-Z_0-9-]+)+$/.test(output.path || '') || names.has(output.name)) {

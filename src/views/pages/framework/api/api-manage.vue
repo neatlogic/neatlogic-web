@@ -48,6 +48,11 @@
             <span v-if="row.isMcp" class="text-success">{{ $t('page.yes') }}</span>
             <span v-else class="text-grey">{{ $t('page.no') }}</span>
           </template>
+          <template v-slot:isSelfCheck="{ row }">
+            <span v-if="!row.supportSelfCheck" class="text-grey" :title="row.selfCheckDisabledReason">—</span>
+            <span v-else-if="row.isSelfCheck" class="text-success">{{ $t('page.yes') }}</span>
+            <span v-else class="text-grey">{{ $t('page.no') }}</span>
+          </template>
           <template v-slot:needAudit="{ row }">
             <i-switch
               :key="row.token"
@@ -72,6 +77,7 @@
             <div class="tstable-action">
               <ul class="tstable-action-ul">
                 <li v-if="row.isPrivate !== false" class="tsfont-test" @click="testApi(row)">{{ $t('page.test') }}</li>
+                <li v-if="row.supportSelfCheck" class="tsfont-edit-s" @click="selfCheckRow = row">{{ $t('term.framework.selfcheck.config') }}</li>
                 <li class="tsfont-question-o" @click="showApiHelp(row)">{{ $t('page.help') }}</li>
                 <li v-if="row.needAudit" class="tsfont-putongjigui" @click="showCallRecord(row)">{{ $t('term.process.callrecord') }}</li>
               </ul>
@@ -98,6 +104,7 @@
       :token="currentToken"
       @on-hide="isFormDialogShow = false"
     />
+    <ApiManageSelfCheck v-if="selfCheckRow" :row="selfCheckRow" @close="closeSelfCheck" />
     <ApiTest v-if="isTestShow" :rowData="rowData" @close="isTestShow = false"></ApiTest>
     <McpToolList
       v-if="isMcpAvailable && isMcpToolListShow"
@@ -118,6 +125,7 @@ export default {
     CallRecord: () => import('./api-manage-call-record'),
     FormDialog: () => import('./api-manage-form'),
     CombineSearcher: () => import('@/resources/components/CombineSearcher/CombineSearcher.vue'),
+    ApiManageSelfCheck: () => import('./api-manage-selfcheck.vue'),
     ApiTest: () => import('./api-manage-test.vue'),
     McpToolList: () => import('./api-manage-mcp-tool-list.vue'),
     AuditConfig: () => import('@/views/components/auditconfig/auditconfig.vue')
@@ -131,6 +139,7 @@ export default {
       isTestShow: false, //是否显示测试
       isCallRecordShow: false, //是否显示接口调用记录
       isFormDialogShow: false, //是否显示对话框
+      selfCheckRow: null,
       isMcpToolListShow: false, //是否显示MCP工具列表测试
       treeList: [
         {
@@ -148,6 +157,8 @@ export default {
         { title: this.$t('page.name'), key: 'name', width: 300 },
         { title: this.$t('page.needaudit'), key: 'needAudit', minWidth: 80 },
         { title: this.$t('term.framework.mcpservice'), key: 'isMcp', minWidth: 80 },
+        { title: this.$t('term.framework.selfcheck.title'), key: 'isSelfCheck', minWidth: 100 },
+        { title: this.$t('term.framework.selfcheck.source'), key: 'configModeText', minWidth: 120 },
         { title: this.$t('page.authtype'), key: 'authTypeNameList', minWidth: 80 },
         { title: this.$t('page.module'), key: 'moduleGroupName', minWidth: 60 },
         { title: this.$t('page.visittimes'), key: 'visitTimes', minWidth: 60 },
@@ -176,11 +187,13 @@ export default {
       initSearchVal: {
         needAudit: null,
         isMcp: null,
+        isSelfCheck: null,
         authType: null,
         keyword: null
       },
       searchVal: {},
       searchConfig: {
+        labelPosition: 'left',
         labelWidth: 100,
         searchList: [
           {
@@ -210,6 +223,19 @@ export default {
             allowToggle: true
           },
           {
+            type: 'radio',
+            name: 'isSelfCheck',
+            value: null,
+            label: this.$t('term.framework.selfcheck.title'),
+            placeholder: this.$t('page.pleaseselect'),
+            dataList: [
+              { value: 1, text: this.$t('page.yes') },
+              { value: 0, text: this.$t('page.no') }
+            ],
+            transfer: true,
+            allowToggle: true
+          },
+          {
             type: 'select',
             name: 'authType',
             label: this.$t('page.authtype'),
@@ -227,6 +253,13 @@ export default {
     this.getTableConfig();
   },
   methods: {
+    // 保存后保留当前页和筛选条件，重新获取生效状态。
+    closeSelfCheck(saved) {
+      this.selfCheckRow = null;
+      if (saved) {
+        this.getTableConfig({ currentPage: this.tableConfig.currentPage });
+      }
+    },
     verticals() {
       this.isSiderHide = !this.isSiderHide;
     },

@@ -41,6 +41,7 @@
       </div>
     </template>
     <template v-slot:meta="{ item }">
+      <span v-if="!isRunMode && item.apiToken && !item.apiRisk" class="text-warning">{{ $t('term.framework.selfcheck.targetunavailable') }}</span>
       <span v-if="item.apiRisk === 'EXTERNAL_EFFECT'" class="text-warning tsfont-warning-s">{{ $t('term.framework.selfcheck.real') }}</span>
       <span v-if="item.executionConfig && (item.executionConfig.pollInterval || item.executionConfig.pollTimeout)">
         {{ $t(item.executionConfig.pollInterval ? 'term.framework.selfcheck.interval' : 'term.framework.selfcheck.limit') }}

@@ -1,29 +1,25 @@
 <template>
   <Tabs v-model="currentTab" :animated="false">
-    <TabPane :label="$t('term.framework.selfcheck.requestparam')" name="request">
-      <TsMonacoEditor
+    <TabPane :label="$t('term.framework.selfcheck.requestparam')" name="request" :index="1">
+      <RequestPreview
         v-if="currentTab === 'request'"
-        :value="requestParamText"
-        codeMode="json"
-        height="260px"
-        :isReadOnly="true"
-        :isCopy="true"
+        :value="item.requestParam"
         :modelUri="modelUri('request')"
-      ></TsMonacoEditor>
+      ></RequestPreview>
     </TabPane>
-    <TabPane v-if="item.executionConfig && item.executionConfig.conditionScript" :label="$t('term.framework.selfcheck.condition')" name="condition">
-      <TsMonacoEditor
-        v-if="currentTab === 'condition'"
-        :value="item.executionConfig.conditionScript"
-        codeMode="selfcheck-javascript"
-        height="200px"
-        :isReadOnly="true"
-        :isCopy="true"
-        :modelUri="modelUri('condition')"
-        :languageExtension="conditionExtension"
-      ></TsMonacoEditor>
+    <TabPane
+      v-if="item.executionConfig"
+      :label="$t('term.framework.selfcheck.strategy')"
+      name="strategy"
+      :index="2"
+    >
+      <ExecutionStrategyPreview
+        v-if="currentTab === 'strategy'"
+        :config="item.executionConfig"
+        :risk="item.apiRisk"
+      ></ExecutionStrategyPreview>
     </TabPane>
-    <TabPane :label="$t('term.framework.selfcheck.script')" name="script">
+    <TabPane :label="$t('term.framework.selfcheck.script')" name="script" :index="3">
       <TsMonacoEditor
         v-if="currentTab === 'script'"
         :value="item.verifyScript || ''"
@@ -35,15 +31,17 @@
         :languageExtension="languageExtension"
       ></TsMonacoEditor>
     </TabPane>
-    <TabPane v-if="item.executionConfig" :label="$t('term.framework.selfcheck.strategy')" name="strategy">
-      <TsMonacoEditor
-        v-if="currentTab === 'strategy'"
-        :value="JSON.stringify(item.executionConfig, null, 2)"
-        codeMode="json"
-        height="260px"
-        :isReadOnly="true"
-        :modelUri="modelUri('strategy')"
-      ></TsMonacoEditor>
+    <TabPane
+      v-if="item.executionConfig && item.executionConfig.conditionScript"
+      :label="$t('term.framework.selfcheck.condition')"
+      name="condition"
+      :index="4"
+    >
+      <ConditionPreview
+        v-if="currentTab === 'condition'"
+        :config="item.executionConfig"
+        :modelUri="modelUri('condition')"
+      ></ConditionPreview>
     </TabPane>
   </Tabs>
 </template>
@@ -53,6 +51,9 @@ import { createSelfCheckLanguageExtension } from './selfcheck-language-extension
 export default {
   name: 'SelfCheckScenarioItemPreview',
   components: {
+    RequestPreview: () => import('./request-preview.vue'),
+    ConditionPreview: () => import('./condition-preview.vue'),
+    ExecutionStrategyPreview: () => import('./execution-strategy-preview.vue'),
     TsMonacoEditor: () => import('@/resources/plugins/TsMonacoEditor/TsMonacoEditor.vue')
   },
   props: {
@@ -68,23 +69,14 @@ export default {
     }
   },
   computed: {
-    /** 只读条件脚本使用与配置页相同的自检语言模式。 */
-    conditionExtension() {
-      return createSelfCheckLanguageExtension(null, key => this.$t(key), { condition: true });
-    },
-    requestParamText() {
-      const value = this.item.requestParam;
-      if (typeof value === 'string') {
-        try {
-          return JSON.stringify(JSON.parse(value), null, 2);
-        } catch (error) {
-          return value;
-        }
-      }
-      return JSON.stringify(value || {}, null, 2);
-    },
     languageExtension() {
       return createSelfCheckLanguageExtension(null, key => this.$t(key));
+    }
+  },
+  watch: {
+    /** 删除条件后，避免仍选中已移除的页签。 */
+    'item.executionConfig.conditionScript'(script) {
+      if (!script && this.currentTab === 'condition') this.currentTab = 'request';
     }
   }
 };

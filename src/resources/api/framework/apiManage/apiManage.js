@@ -23,6 +23,18 @@ function replacePathParams(token, params) {
 }
 
 const apiManage = {
+  // 读取出厂配置、当前自定义配置及引用场景。
+  getSelfCheck(params) {
+    return axios.post('/api/rest/apimanage/selfcheck/get', params);
+  },
+  // 校验配置并解析表单，不运行目标接口。
+  validateSelfCheck(params) {
+    return axios.post('/api/rest/apimanage/selfcheck/validate', params);
+  },
+  // 按版本保存配置或单独变更启停状态。
+  saveSelfCheck(params) {
+    return axios.post('/api/rest/apimanage/selfcheck/save', params);
+  },
   // 获取接口树形目录
   getTree(params) {
     return axios.post('/api/rest/apimanage/tree/search', params);

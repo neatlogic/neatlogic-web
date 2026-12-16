@@ -30,6 +30,7 @@
             </div>
           </template>
         </TsFormSelect>
+        <div v-if="targetUnavailable" class="text-warning">{{ $t('term.framework.selfcheck.targetunavailable') }}</div>
       </TsFormItem>
       <TsFormItem v-if="currentTarget" :label="$t('page.description')">
         <div>{{ currentTarget.description || '-' }}</div>
@@ -103,7 +104,8 @@
         <div v-else class="text-tip">{{ $t('term.framework.selfcheck.noresponseparam') }}</div>
       </TsFormItem>
       <TsFormItem :label="$t('term.framework.selfcheck.script')" :required="true">
-        <div class="text-tip mb-xs">{{ $t('term.framework.selfcheck.scriptbodytip') }}</div>
+        <div v-if="isCallOnly" class="text-tip mb-xs">{{ $t('term.framework.selfcheck.callonlytip') }}</div>
+        <div v-else class="text-tip mb-xs">{{ $t('term.framework.selfcheck.scriptbodytip') }}</div>
         <div class="mb-xs">
           <span v-if="validating" class="text-grey">{{ $t('page.validating') }}</span>
           <span v-else-if="isScriptValid" class="text-success tsfont-check">{{ $t('message.validatesuccess') }}</span>
@@ -180,7 +182,7 @@
     </template>
     <template v-slot:footer>
       <Button @click="close()">{{ $t('page.cancel') }}</Button>
-      <Button :loading="testing" @click="confirmTest">{{ $t('page.test') }}</Button>
+      <Button :loading="testing" :disabled="targetUnavailable" @click="confirmTest">{{ $t('page.test') }}</Button>
       <Button type="primary" :loading="validating" @click="confirm">{{ $t('page.confirm') }}</Button>
     </template>
   </TsDialog>
@@ -248,6 +250,7 @@ export default {
       itemData,
       requestParamText,
       currentTarget: null,
+      targetUnavailable: false,
       previousSchemas: new Map(),
       previousApiToken: itemData.apiToken || '',
       isAutoScript: isNew,
@@ -320,6 +323,11 @@ export default {
         this.previousSchemas = schemas;
         if (token && token === this.itemData.apiToken) {
           this.currentTarget = this.findTarget(groups, token);
+          this.targetUnavailable = !this.currentTarget;
+          const fields = this.currentTarget && this.currentTarget.formConfig && this.currentTarget.formConfig.fields;
+          if (fields && this.formRequest && !this.canDisplayRequest(fields, this.formRequest)) {
+            this.formRequest = null;
+          }
           if (this.currentTarget && this.currentTarget.defaultScript) {
             this.isAutoScript = this.itemData.verifyScript === this.currentTarget.defaultScript;
           }
@@ -342,7 +350,7 @@ export default {
         return;
       }
       const resetsForm = this.formConfig || (target && target.formConfig);
-      if (this.previousApiToken && this.previousApiToken !== value && (resetsForm || !this.isAutoScript || this.hasRequestContent())) {
+      if (this.previousApiToken && this.previousApiToken !== value) {
         const nextToken = value;
         this.itemData.apiToken = this.previousApiToken;
         this.$createDialog({
@@ -357,20 +365,25 @@ export default {
       }
       this.applyTarget(value, target);
     },
-    hasRequestContent() {
-      const text = (this.requestParamText || '').trim();
-      if (!text || text === '{}') {
-        return false;
-      }
-      try {
-        return Object.keys(JSON.parse(text)).length > 0;
-      } catch {
-        return true;
-      }
+    /** 表单无法表达历史参数时退回 JSON 编辑，避免丢失字段。 */
+    canDisplayRequest(fields, request) {
+      return Object.keys(request).every(name => {
+        const field = fields.find(item => item.name === name);
+        if (!field) return false;
+        const value = request[name];
+        if (value == null) return true;
+        if (field.multiple || field.type === 'checkbox') return Array.isArray(value) && value.every(entry => typeof entry !== 'object');
+        if (field.type === 'number') return typeof value === 'number';
+        return typeof value !== 'object';
+      });
     },
     /** 只有切换目标时应用后端默认值，重新打开已保存的步骤保留原配置。 */
     applyTarget(token, target) {
       const config = target && target.formConfig;
+      this.targetUnavailable = !target;
+      if (token !== this.previousApiToken) {
+        this.itemData.executionConfig = createConfig(this.$utils.deepClone((target && target.executionConfig) || (config && config.executionConfig) || {}));
+      }
       if (token !== this.previousApiToken && (config || this.formConfig)) {
         const request = {};
         for (const field of (config && config.fields) || []) {
@@ -382,7 +395,6 @@ export default {
         }
         this.formRequest = request;
         this.requestParamText = JSON.stringify(request, null, 2);
-        this.itemData.executionConfig = createConfig(this.$utils.deepClone((config && config.executionConfig) || {}));
         this.isAutoScript = true;
       }
       if (target && target.risk !== 'READ_ONLY') {
@@ -517,6 +529,12 @@ export default {
       };
     },
     async confirm() {
+      if (this.targetUnavailable) {
+        if (!this.isClosed && this.item && !this.itemData.isActive) {
+          this.close({ ...this.item, isActive: 0 });
+        }
+        return;
+      }
       if (this.isClosed || !this.validBasic()) {
         return;
       }
@@ -546,7 +564,7 @@ export default {
     },
     /** 固化本次提交参数，校验及执行完成后只展示仍属于当前窗口的结果。 */
     async testItem() {
-      if (this.isClosed || this.testing || !this.validBasic()) {
+      if (this.isClosed || this.targetUnavailable || this.testing || !this.validBasic()) {
         return;
       }
       const requestParam = this.parseRequestParam();
@@ -642,6 +660,10 @@ export default {
     }
   },
   computed: {
+    /** 标明默认脚本只检查调用结果。 */
+    isCallOnly() {
+      return this.itemData.verifyScript === createDefaultScript();
+    },
     /** 未声明表单或已有参数无法解析时仍可直接编辑 JSON。 */
     formConfig() {
       return this.formRequest && this.currentTarget && this.currentTarget.formConfig;

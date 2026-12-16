@@ -369,6 +369,7 @@ export function createSelfCheckLanguageExtension(target, translate, { condition 
 }
 
 export function createDefaultScript() {
-  return "console.log('response', context.response);\nreturn false;";
+  // 执行器已检查接口调用结果，默认不再断言业务字段。
+  return 'return true;';
 }
 
