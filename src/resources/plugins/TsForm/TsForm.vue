@@ -1,5 +1,6 @@
 <script>
 import TsFormItem from '@/resources/plugins/TsForm/TsFormItem';
+import TsFormStateMixin from '@/resources/page-state/mixins/form/ts-form-state-mixin.js';
 import item from './index.js';
 const ITEMTYPELIST = {
   text: 'TsFormInput', //text类型
@@ -39,6 +40,7 @@ export default {
   components: {
     ...item
   },
+  mixins: [TsFormStateMixin],
   model: {
     prop: 'dataConfig',
     event: 'change'

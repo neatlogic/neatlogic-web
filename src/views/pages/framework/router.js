@@ -853,4 +853,18 @@ let routerList = [
   }
 ];
 
+// 仅本地开发环境提供用户页面状态测试，生产构建不加载测试副本。
+if (process.env.NODE_ENV === 'development') {
+  routerList.push({
+    path: '/user-addview-test',
+    name: 'user-addview-test',
+    component: () => import('./users/user-addview-test.vue'),
+    meta: {
+      title: $t('term.framework.userpagestatetest'),
+      ismenu: false,
+      authority: 'USER_MODIFY'
+    }
+  });
+}
+
 export default routerList;

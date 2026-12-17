@@ -41,10 +41,12 @@
 <script>
 const prefixCls = 'ivu-form-item';
 import FormSlot from './label-slot';
+import TsFormItemStateMixin from '@/resources/page-state/mixins/form/ts-form-item-state-mixin.js';
 export default {
   name: 'TsFormItem',
   tagComponent: 'TsForm',
   components: { FormSlot },
+  mixins: [TsFormItemStateMixin],
   props: {
     label: {
       type: String,

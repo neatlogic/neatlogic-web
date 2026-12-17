@@ -73,10 +73,13 @@
 </template>
 
 <script>
+import CommonAuthStateMixin from './common-auth-state-mixin.js';
+
 export default {
   name: 'CommonAuth',
   components: {
   },
+  mixins: [CommonAuthStateMixin],
   props: {
     type: {
       type: String,

@@ -100,10 +100,12 @@
 </template>
 <script>
 import scrollHidden from '@/resources/directives/scroll-hidden.js';
+import TsContainStateMixin from '@/resources/page-state/mixins/ts-contain-state-mixin.js';
 export default {
   name: 'TsContain',
   components: {TsResizeHandle: () => import('@/resources/components/TsResizeHandle/TsResizeHandle.vue')},
   directives: { scrollHidden },
+  mixins: [TsContainStateMixin],
   props: {
     hasContentPadding: { type: Boolean, default: true }, //内容是否有左右间距，默认有
     enableCollapse: { type: Boolean, default: false }, //显示隐藏左边slider按钮

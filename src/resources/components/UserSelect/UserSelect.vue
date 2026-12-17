@@ -218,6 +218,7 @@
 <script>
 //差一个点击其他地方收起的，还有单选模式的，还有滚动时定位重新计算
 import formMixins from '@/resources/mixins/formMixins.js';
+import UserSelectStateMixin from '@/resources/page-state/mixins/form/user-select-state-mixin.js';
 import formScrollMixins from '@/resources/mixins/formScrollMixins.js';
 import { directive as ClickOutside } from '@/resources/directives/v-click-outside-x.js';
 const LOAD_MORE_MIN_VISIBLE_TIME = 400;
@@ -228,7 +229,7 @@ export default {
   components: {
     UserselectSearchDialog: () => import('./userselect-search-dialog.vue')
   },
-  mixins: [formMixins, formScrollMixins],
+  mixins: [formMixins, formScrollMixins, UserSelectStateMixin],
   model: {
     prop: 'value',
     event: 'change'

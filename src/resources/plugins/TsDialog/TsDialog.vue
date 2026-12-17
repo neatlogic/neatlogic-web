@@ -135,11 +135,13 @@
 import TransferDom from '../../directives/transfer-dom';
 import scrollHidden from '@/resources/directives/scroll-hidden.js';
 import TsResizeHandle from '@/resources/components/TsResizeHandle/TsResizeHandle.vue';
+import TsDialogStateMixin from '@/resources/page-state/mixins/ts-dialog-state-mixin.js';
 export default {
   name: 'TsDialog',
   tagComponent: 'TsDialog',
   directives: { TransferDom, scrollHidden },
   components: { TsResizeHandle },
+  mixins: [TsDialogStateMixin],
   props: {
     zindex: { type: Number },
     type: {

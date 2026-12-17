@@ -15,6 +15,7 @@ import OverflowTooltip from '@/resources/components/OverflowTooltip/OverflowTool
 import TsDialog from '@/resources/plugins/TsDialog/TsDialog.js';
 import * as filters from '@/resources/filters/index'; //时间过滤器
 import HistoryUtil from '@/resources/assets/js/historyUtil.js';
+import PageState from '@/resources/page-state/index.js';
 
 import auth from '@/resources/directives/auth.js'; // 权限指令
 import Particles from 'particles.vue'; //粒子效果
@@ -64,6 +65,7 @@ Vue.use(OverflowTooltip);
 Vue.use(Loading);
 Vue.use(TsDialog);
 Vue.use(HistoryUtil);
+Vue.use(PageState);
 Vue.use(Particles);
 Vue.use(VueDomPurifyHtml, {
   //防止xss攻击，用法v-dompurify-html替代v-html

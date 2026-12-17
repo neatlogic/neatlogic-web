@@ -19,9 +19,10 @@
 </template>
 <script>
 import formMixins from '@/resources/mixins/formMixins.js';
+import TsFormSwitchStateMixin from '@/resources/page-state/mixins/form/ts-form-switch-state-mixin.js';
 export default {
   name: 'TsFormSwitch',
-  mixins: [formMixins],
+  mixins: [formMixins, TsFormSwitchStateMixin],
   model: {
     prop: 'value',
     event: 'change'

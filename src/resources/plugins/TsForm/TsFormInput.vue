@@ -85,10 +85,11 @@
 </template>
 <script>
 import formMixins from '@/resources/mixins/formMixins.js';
+import TsFormInputStateMixin from '@/resources/page-state/mixins/form/ts-form-input-state-mixin.js';
 export default {
   name: 'TsFormInput',
   tagComponent: 'TsForm',
-  mixins: [formMixins],
+  mixins: [formMixins, TsFormInputStateMixin],
   model: {
     prop: 'value',
     event: 'change'
