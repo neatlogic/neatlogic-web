@@ -735,6 +735,18 @@ let routerList = [
     }
   },
   {
+    path: '/changelogaudit-manage',
+    name: 'changelogAuditManage',
+    component: changelogAuditManage,
+    meta: {
+      title: $t('router.framework.changelogaudit'),
+      ismenu: true,
+      icon: 'tsfont-formstaticlist',
+      authority: 'ADMIN',
+      type: 'healthcheck'
+    }
+  },
+  {
     path: '/scenario-manage',
     name: 'scenario-manage',
     component: selfCheckScenarioManage,
@@ -825,18 +837,6 @@ let routerList = [
       icon: 'tsfont-home',
       authority: 'HOME_PAGE_MODIFY',
       type: 'others'
-    }
-  },
-  {
-    path: '/changelogaudit-manage',
-    name: 'changelogAuditManage',
-    component: changelogAuditManage,
-    meta: {
-      title: $t('router.framework.changelogaudit'),
-      ismenu: true,
-      icon: 'tsfont-formstaticlist',
-      authority: 'ADMIN',
-      type: 'healthcheck'
     }
   },
   {

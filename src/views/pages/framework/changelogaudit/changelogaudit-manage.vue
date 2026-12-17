@@ -1,47 +1,20 @@
 <template>
   <div>
     <TsContain border="border">
-      <template v-slot:topLeft>
-      </template>
       <template v-slot:topRight>
-        <div>
-          <Row span="24" :gutter="16">
-            <Col span="4"></Col>
-            <Col span="8">
-              <TsFormInput
-                v-model.trim="searchParam.version"
-                :placeholder="$t('page.versions')"
-                @change="handleChange"
-              ></TsFormInput>
-            </Col>
-            <Col span="4">
-              <TsFormSelect
-                v-model="statusSelectSetting.value"
-                v-bind="statusSelectSetting"
-                @change="handleChange"
-              ></TsFormSelect>
-            </Col>
-            <Col span="8">
-              <TsFormInput
-                v-model.trim="searchParam.keyword"
-                :placeholder="$t('page.keyword')"
-                @change="handleChange"
-              ></TsFormInput>
-            </Col>
-          </Row>
-        </div>
+        <CombineSearcher v-model="searchValue" v-bind="searchConfig" @change="searchChangelogAuditList(1)"></CombineSearcher>
       </template>
       <div slot="content">
         <TsTable
           v-if="tableData"
           v-bind="tableData"
           :theadList="theadList"
-          @changeCurrent="changePage"
+          @changeCurrent="searchChangelogAuditList"
           @changePageSize="changePageSize"
         >
           <template slot="sqlStatus" slot-scope="{ row }">
-            <span v-if="row.sqlStatus == 1" class="text-success">{{ $t('page.success') }}</span>
-            <span v-else class="text-error">{{ $t('page.fail') }}</span>
+            <CommonStatus v-if="row.sqlStatus == 1" statusValue="succeed" :statusName="$t('page.success')"></CommonStatus>
+            <CommonStatus v-else statusValue="failed" :statusName="$t('page.fail')"></CommonStatus>
           </template>
           <template slot="lcd" slot-scope="{ row }">
             {{ row.lcd | formatDate }}
@@ -98,37 +71,32 @@ export default {
   name: '',
   components: {
     TsTable: () => import('@/resources/components/TsTable/TsTable.vue'),
-    TsFormInput: () => import('@/resources/plugins/TsForm/TsFormInput.vue'),
-    TsFormSelect: () => import('@/resources/plugins/TsForm/TsFormSelect.vue')
+    CombineSearcher: () => import('@/resources/components/CombineSearcher/CombineSearcher.vue'),
+    CommonStatus: () => import('@/resources/components/Status/CommonStatus.vue')
   },
   props: {},
   data() {
     return {
+      searchValue: {},
       searchParam: {
-        keyword: '',
         currentPage: 1,
         pageSize: 20
       },
-      statusSelectSetting: {
-        // 状态下拉
-        defaultValueIsFirst: true, // 默认选中第一个
-        dataList: [
+      searchConfig: {
+        labelPosition: 'left',
+        searchList: [
+          { type: 'text', name: 'version', label: this.$t('page.versions') },
           {
-            value: 'all',
-            text: this.$t('page.allofthem')
-          },
-          {
-            value: '1',
-            text: this.$t('page.success')
-          },
-          {
-            value: '0',
-            text: this.$t('page.fail')
+            type: 'select',
+            name: 'sqlStatus',
+            label: this.$t('page.status'),
+            dataList: [
+              { value: '1', text: this.$t('page.success') },
+              { value: '0', text: this.$t('page.fail') }
+            ],
+            transfer: true
           }
-        ],
-        transfer: true,
-        placeholder: this.$t('page.status'),
-        value: ''
+        ]
       },
       theadList: [
         {
@@ -159,43 +127,21 @@ export default {
       tableData: []
     };
   },
-  beforeCreate() {},
-  created() {},
-  beforeMount() {},
-  mounted() {
-    // this.searchChangelogAuditList();
+  created() {
+    this.searchChangelogAuditList();
   },
-  beforeUpdate() {},
-  updated() {},
-  activated() {},
-  deactivated() {},
-  beforeDestroy() {},
-  destroyed() {},
   methods: {
-    searchChangelogAuditList() {
-      this.$api.framework.changelogaudit.searchChangelogAuditList(this.searchParam).then(res => {
+    // 每次用当前筛选条件和分页参数查询，避免清空后沿用旧条件。
+    searchChangelogAuditList(currentPage = 1) {
+      this.searchParam.currentPage = currentPage;
+      const params = { ...this.searchParam, ...this.searchValue };
+      this.$api.framework.changelogaudit.searchChangelogAuditList(params).then(res => {
         this.tableData = res.Return;
       });
     },
-    changePage(currentPage) {
-      if (currentPage) {
-        this.searchParam.currentPage = currentPage;
-      } else {
-        this.searchParam.currentPage = 1;
-      }
-      this.searchChangelogAuditList();
-    },
+    // 修改每页条数后从第一页查询。
     changePageSize(pageSize) {
       this.searchParam.pageSize = pageSize;
-      this.searchParam.currentPage = 1;
-      this.searchChangelogAuditList();
-    },
-    handleChange() {
-      if (this.statusSelectSetting.value == 1 || this.statusSelectSetting.value == 0) {
-        this.searchParam.sqlStatus = this.statusSelectSetting.value;
-      } else {
-        this.searchParam.sqlStatus = null;
-      }
       this.searchChangelogAuditList();
     },
     copySql(id) {
