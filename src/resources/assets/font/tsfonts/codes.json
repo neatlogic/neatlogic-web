@@ -3706,5 +3706,17 @@
     "css": "tsfont-expand-panel",
     "hexCodepoint": "0xea6f",
     "codepoint": 60015
+  },
+  {
+    "name": "window-expand",
+    "css": "tsfont-window-expand",
+    "hexCodepoint": "0xea70",
+    "codepoint": 60016
+  },
+  {
+    "name": "window-shrink",
+    "css": "tsfont-window-shrink",
+    "hexCodepoint": "0xea71",
+    "codepoint": 60017
   }
 ]

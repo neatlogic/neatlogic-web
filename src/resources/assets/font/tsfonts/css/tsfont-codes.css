@@ -619,3 +619,5 @@
 .tsfont-moveto:before { content: '\ea6d'; } /* '' */
 .tsfont-collapse-panel:before { content: '\ea6e'; } /* '' */
 .tsfont-expand-panel:before { content: '\ea6f'; } /* '' */
+.tsfont-window-expand:before { content: '\ea70'; } /* '' */
+.tsfont-window-shrink:before { content: '\ea71'; } /* '' */
