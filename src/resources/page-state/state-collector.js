@@ -72,7 +72,7 @@ function visit(vm, context, result) {
     const table = vm.$options.nlPageTable;
     if (table && vm.pageState?.sensitive) return;
     if (outerTable instanceof Set && vm.$options.pageStateProvider && !vm.nlPageGetStateLayerElement &&
-      !outerTable.has(vm.$el.closest('td'))) return;
+      !outerTable.has(vm.$el.closest('td,.tscard-body'))) return;
     // 兼容原有严格只读容器，未声明的表格和工具栏控件不在原授权范围。
     if (context.readonly && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
     if (context.readonly && !table && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
@@ -97,7 +97,7 @@ function visit(vm, context, result) {
           if (!context.layers) result.push(state);
         }
       }
-      // 表格本身没有写入能力，内嵌表单沿用原有组件的能力和字段定位。
+      // 表格和卡片列表本身没有写入能力，内嵌表单沿用原有组件的能力和字段定位。
       if (vm.pageState?.readable === false) return;
 
       vm.$children.forEach(child => visit(child, context, result));

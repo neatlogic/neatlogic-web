@@ -294,6 +294,7 @@
   </div>
 </template>
 <script>
+import TsCardStateMixin from '@/resources/page-state/mixins/ts-card-state-mixin.js';
 import UserCard from '@/resources/components/UserCard/UserCard.vue';
 export default {
   name: 'Card',
@@ -301,6 +302,7 @@ export default {
     UserCard,
     ReferenceSelect: () => import('@/resources/components/ReferenceSelect/ReferenceSelect.vue')
   },
+  mixins: [TsCardStateMixin],
   model: {
     prop: 'value',
     event: 'change'

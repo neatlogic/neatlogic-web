@@ -51,6 +51,7 @@ function load(file) {
   const output = { exports: {} };
   const dependency = name => {
     if (name === 'vue') return Vue;
+    if (name.endsWith('/UserCard/UserCard.vue') && filename.endsWith('TsCard.vue')) return box;
     if (name === '@/resources/import/component-manager.js') return {};
     if (name.endsWith('/alert-attr/index.js')) {
       return {
@@ -909,4 +910,78 @@ test('活动层表格不与背景页面合并', async () => {
   vm.show = false;
   await Vue.nextTick();
   assert.deepEqual((await current()).tables.map(t => t.rows[0].values),[['background']]);
+});
+
+// 使用图元管理真实插槽，替代画布和接口，不依赖图元业务配置。
+test('图元管理零配置采集四张卡片，只读取标题且不开放控制区', async () => {
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  const source = fs.readFileSync(path.join(src,'commercial-module/alert/pages/alerttopo/alerttopo-widget-manage.vue'),'utf8');
+  const rows = ['entity','sub_entity','zone','text'].map((name,i) => ({
+    label:['对象','次要对象','区域','文本'][i],name,type:i === 2 ? '布局' : '通用',isActive:1,config:'PRIVATE'
+  }));
+  await mount({
+    components:{...components,TsCard:load('resources/components/TsCard/TsCard.vue').default,CombineSearcher:box,TopoEditor:box},
+    data:{searchVal:{},searchConfig:{},loading:false,widgetData:{tbodyList:rows},isShowWidgetEdit:false},
+    methods:{getWidgetType: type => type,updatePage() {}},
+    template:parse({source}).template.content
+  });
+  const snapshot = compactPage(await vm.$pageState.getState({activeOnly:true}));
+  assert.equal(snapshot.interactionMode,'readonly');
+  assert.equal(snapshot.forms,undefined);
+  const [cards] = snapshot.tables;
+  assert.equal(cards.type,'card');
+  assert.equal(cards.includedCount,4);
+  rows.forEach(({name,type,label},i) => assert.equal(cards.rows[i].values[0].replace(/\s/g,''),label+'（'+type+'）'+name));
+  assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE|isActive/);
+});
+
+// 不选取未授权的正文、预览、操作区或跨页失效的卡片。
+test('卡片按选中范围采集，正文需声明，失效勾选不能扩大范围', async () => {
+  await mount({
+    components:{...components,TsCard:load('resources/components/TsCard/TsCard.vue').default},
+    data:{ids:[2],policy:{},rows:[{id:1,name:'OTHER'},{id:2,name:'CURRENT'}]},
+    template:`<TsCard :cardList="rows" :value="ids" canSelect keyName="id" :pageState="policy" firstBtn>
+      <template #firstBtn>PRIVATE</template>
+      <template #header="{row}">{{row.name}}<span hidden>PRIVATE</span><button>PRIVATE</button></template>
+      <template #default>BODY<svg><text>PRIVATE</text></svg></template>
+      <template #control>PRIVATE</template>
+    </TsCard>`
+  });
+  const state = () => vm.$pageState.getState({activeOnly:true});
+  const first = await state();
+  assert.deepEqual(first.tables[0].rows[0].values,['CURRENT']);
+  assert.doesNotMatch(JSON.stringify(first),/PRIVATE|OTHER|BODY/);
+  vm.policy = {columns:['header','body']};
+  assert.deepEqual((await state()).tables[0].rows[0].values,['CURRENT','BODY']);
+  vm.ids = [99];
+  assert.equal((await state()).status,'staleSelection');
+});
+
+// 滚动模式只取已挂载的卡片，不触发加载更多或干扰同页表单。
+test('滚动卡片与可写字段共存，刷新后按新列表采集', async () => {
+  Vue.component('Scroll',box);
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    components:{...components,TsCard:load('resources/components/TsCard/TsCard.vue').default},
+    data:{rows:[{name:'OLD'},{name:'token=PRIVATE'}],note:'draft',busy:false},
+    template:`<TsContain><div slot="content">
+      <TsFormInput v-model="note"/>
+      <TsCard pageType="scroll" :cardList="rows" :loading="busy">
+        <template #header="{row}">{{row.name}}</template>
+      </TsCard>
+    </div></TsContain>`
+  });
+  const read = async () => compactPage(await vm.$pageState.getState({activeOnly:true}));
+  const snap = await read();
+  assert.equal(snap.interactionMode,'mixed');
+  assert.equal(snap.forms[0].fields[0].writable,true);
+  assert.deepEqual(snap.tables[0].rows.map(row=>row.values),[['OLD']]);
+  vm.busy = true;
+  assert.equal((await read()).status,'loading');
+  vm.busy = false;
+  vm.rows = Array.from({length:51},(_,i)=>({name:'NEW'+i}));
+  const next = await read();
+  assert.equal(next.tables[0].includedCount,50);
+  assert.equal(next.tables[0].truncated,true);
+  assert.doesNotMatch(JSON.stringify(next),/OLD|NEW50/);
 });
