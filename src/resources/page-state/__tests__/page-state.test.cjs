@@ -27,12 +27,13 @@ const components = {};
 const translate = key => key;
 Vue.prototype.$t = translate;
 Vue.prototype.$utils = {
+  equalStr: (a, b) => String(a) === String(b),
   isSame: isEqual, deepClone: cloneDeep,
   isEmpty: value => value == null || value === '' || (Array.isArray(value) && !value.length),
   isEmptyObj: value => !value || !Object.keys(value).length
 };
 const box = { render(h) { return h('div', this.$slots.default); } };
-for (const name of ['Button', 'Input', 'i-switch', 'Tooltip', 'Checkbox', 'CheckboxGroup', 'Dropdown', 'DropdownMenu', 'Tag', 'Tabs', 'TabPane', 'Divider', 'Radio', 'RadioGroup', 'Steps', 'Step', 'Poptip']) {
+for (const name of ['DatePicker', 'Button', 'Input', 'i-switch', 'Tooltip', 'Checkbox', 'CheckboxGroup', 'Dropdown', 'DropdownMenu', 'Tag', 'Tabs', 'TabPane', 'Divider', 'Radio', 'RadioGroup', 'Steps', 'Step', 'Poptip']) {
   Vue.component(name, box);
 }
 
@@ -50,8 +51,27 @@ function load(file) {
   const output = { exports: {} };
   const dependency = name => {
     if (name === 'vue') return Vue;
+    if (name === '@/resources/import/component-manager.js') return {};
+    if (name.endsWith('/alert-attr/index.js')) {
+      return {
+        const_level: load('community-module/alert/pages/alert/alert-attr/alertattr-const-level.vue').default,
+        const_title: load('community-module/alert/pages/alert/alert-attr/alertattr-const-title.vue').default
+      };
+    }
+    if (name.includes('v-custom-scrollbar')) return {};
+    if (name === 'vuedraggable') return {props: ['tag'], render(h) { return h(this.tag || 'div', this.$slots.default); }};
+    if (name === 'vue-codemirror') return {codemirror: {render: box.render, methods: {refresh() {}}}};
+    if (name.startsWith('codemirror/') || name === './codemirror.less' || name === '@/resources/directives/clipboard.js') return {};
+    if (name === 'neatlogic-ui/iview/components/date-picker') return {...box, components: {DatePickerPanel: box}};
+    if (name === 'neatlogic-ui/iview/components/date-picker/util') return load(require.resolve(name));
     if (name === '@/resources/init.js') return { $t: translate };
-    if (name === '@/resources/api/http.js') return {};
+    if (name === '@/resources/api/http.js') return {
+      CancelToken: {source: () => ({cancel() {}})},
+      async post(url, params, {headers}) {
+        assert.ok(headers['neatlogic-validfield']);
+        return {Status: 'OK', Return: false};
+      }
+    };
     if (name === '@/resources/assets/js/util.js') return Vue.prototype.$utils;
     if (name === '@/resources/directives/v-click-outside-x.js') return { directive: {} };
     if (name.includes('scroll-hidden') || name.includes('TsResizeHandle')) return {};
@@ -65,9 +85,10 @@ function load(file) {
   cache.set(filename, output.exports);
   return output.exports;
 }
-for (const name of ['TsFormInput', 'TsFormSwitch', 'TsFormItem']) {
+for (const name of ['TsFormInput', 'TsFormSwitch', 'TsFormItem', 'TsFormRadio', 'TsFormCheckbox', 'TsFormSelect', 'TsFormDatePicker']) {
   components[name] = load('resources/plugins/TsForm/' + name + '.vue').default;
 }
+components.TsCodemirror = load('resources/plugins/TsCodemirror/TsCodemirror.vue').default;
 components.UserSelect = load('resources/components/UserSelect/UserSelect.vue').default;
 components.TsForm = load('resources/plugins/TsForm/TsForm.vue').default;
 components.TsContain = load('resources/components/TsContain/TsContain.vue').default;
@@ -100,12 +121,12 @@ const field = (state, name) => flatten(state).find(node => node.name === name);
 test('真实表单合并字段、读取未保存内容与插槽值，采集不执行校验或改变表单', async () => {
   const items = [
     { name: 'uuid', isHidden: true, type: 'text', value: 'secret-id' },
-    { name: 'userId', label: 'ID', type: 'text', maxlength: 50, validateList: ['required'], value: '' },
+    { name: 'userId', label: 'ID', type: 'text', pageState: {includeValue: false}, maxlength: 50, validateList: ['required'], value: '' },
     { name: 'password', label: '密码', type: 'password', value: 'secret-pass', pageState: {includeValue: true} },
     { name: 'token', label: '令牌', type: 'slot', value: 'secret-token', pageState: {ignore: true} },
     { name: 'vipLevel', label: '等级', type: 'slot', value: 0, pageState: {includeValue: true} },
     { name: 'isActive', label: '激活', type: 'switch', value: 1, pageState: {includeValue: true} },
-    { name: 'teamUuidList', label: '分组', type: 'userselect', multiple: true, groupList: ['team'], value: [] }
+    { name: 'teamUuidList', label: '分组', type: 'userselect', multiple: true, groupList: ['team'], value: [], pageState: {includeValue:false} }
   ];
   await mount({
     data: { items },
@@ -266,7 +287,7 @@ test('按可见表单填写，保留零值并拒绝敏感、禁用、隐藏和�
     {name: 'isActive', type: 'switch', value: 1, pageState},
     {name: 'password', type: 'password', value: '', pageState},
     {name: 'locked', type: 'text', disabled: true, pageState},
-    {name: 'other', type: 'text', pageState: {includeValue: true}}
+    {name: 'other', type: 'text', pageState: {includeValue: true, writable:false}}
   ];
   await mount({
     data: { items, show: true },
@@ -417,4 +438,475 @@ test('其他组件保留旧方法名，按能力声明接入不同来源的选�
   assert.equal(result.options[0].value, 'A');
   assert.equal((await api.fillForm('otherForm', {choice: 'A'})).ok, true);
   assert.equal(vm.$refs.other.value, 'A');
+});
+
+// 同名弹窗重开必须更换目标，局部调试弹窗不参与排序。
+test('活动层以实际弹窗实例为准，关闭和同名重开通知订阅者', async () => {
+  await mount({
+    data: {show: true, nested: false},
+    template: `<div>
+      <TsDialog :isShow="show" title="业务" :zindex="2100"/>
+      <TsDialog :isShow="nested" title="业务" :zindex="2200"/>
+      <TsDialog :isShow="true" :pageState="{ignore:true}" :zindex="2300"/>
+    </div>`
+  });
+  const api = vm.$pageState;
+  const first = api.activeLayer();
+  assert.equal(first.z, 2100);
+  const scope = api.createScope(first.id);
+  assert.ok(await scope.getState({activeOnly: true}));
+  const changes = [];
+  const off = api.onLayerChange(() => changes.push(api.activeLayer().id));
+  vm.nested = true;
+  await Vue.nextTick();
+  assert.equal(api.activeLayer().z, 2200);
+  assert.equal(await scope.getState({activeOnly: true}), null);
+  vm.nested = false;
+  await Vue.nextTick();
+  assert.equal(api.activeLayer().id, first.id);
+  vm.show = false;
+  await Vue.nextTick();
+  assert.equal(api.activeLayer().id, 0);
+  vm.show = true;
+  await Vue.nextTick();
+  await Vue.nextTick();
+  off();
+  assert.notEqual(api.activeLayer().id, first.id);
+  assert.equal(await scope.getState({activeOnly: true}), null);
+  assert.ok(changes.includes(0));
+  assert.equal(changes.at(-1), api.activeLayer().id);
+});
+
+// 复用矩阵页面真实配置、类型联动及组件，只替换远程选项和保存入口。
+test('添加矩阵未声明 pageState 时，文本及类型可填写并联动配置项', async () => {
+  global.BASEURLPREFIX = '';
+  const matrix = load('views/pages/framework/matrix/matrix-overview.vue').default;
+  const tools = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    data: matrix.data,
+    methods: {
+      allHidden: matrix.methods.allHidden,
+      showAttribute() {},
+      cmdbList() { this.addAtrixForm.ciId.dataList = [{text: '服务器', value: 77}]; }
+    },
+    created() {
+      this.addAtrixForm.type.dataList = [{value: 'custom', text: '自定义'}, {value: 'cmdbci', text: '配置项', key: 'ciId'}];
+    },
+    template: '<TsDialog :isShow="true" title="添加矩阵"><TsForm ref="addAtrixForm" :item-list="addAtrixForm"/></TsDialog>'
+  });
+  const api = vm.$pageState.createScope(vm.$pageState.activeLayer().id);
+  const snapshot = tools.compactPage(await api.getState({activeOnly: true}));
+  assert.equal(snapshot.dialogTitle, '添加矩阵');
+  assert.deepEqual(snapshot.forms[0].fields.map(f => [f.name, f.writable]), [['name', true], ['label', true], ['type', true]]);
+  assert.equal(snapshot.forms[0].fields[2].options[1].text, '配置项');
+  const turn = tools.createPageTurn(snapshot, api, () => true, assert.fail);
+  const run = (callId, name, args) => turn.execute({callId, name, arguments: {form: 'addAtrixForm', ...args}});
+  const result = await run('1', 'fill_form', {values: {name: 'AI测试', label: 'aidata', type: 'cmdbci'}});
+  assert.deepEqual(result.completed, ['name', 'label', 'type']);
+  assert.equal(snapshot.forms[0].fields[2].value, 'custom');
+  assert.ok(result.pageContext.forms[0].fields.find(item => item.name === 'ciId' && item.writable));
+  assert.equal((await run('2', 'search_options', {field: 'ciId', keyword: '服务器'})).value, 77);
+  assert.equal((await run('3', 'fill_form', {values: {ciId: '77'}})).status, 'filled');
+  assert.equal(vm.addAtrixForm.ciId.value, 77);
+  const invalid = await run('4', 'fill_form', {values: {label: 'ai_data'}});
+  assert.equal(invalid.status, 'failed');
+  assert.deepEqual(invalid.completed, []);
+});
+
+// 禁用选项、无效日期和敏感字段不能通过默认策略写入。
+test('复选与日期复用组件事件，默认屏蔽敏感值', async () => {
+  const items = [
+    {name: 'tags', type: 'checkbox', dataList: [{text: '甲', value: 0}, {text: '乙', value: 1, disabled: true}]},
+    {name: 'day', type: 'date', value: ''},
+    {name: 'credential', type: 'text', value: 'private-test'}
+  ];
+  await mount({data: {items}, template: '<TsForm ref="demo" :item-list="items"/>'});
+  const api = vm.$pageState;
+  const result = await api.fillForm('demo', {tags: [0], day: '2026-12-17'});
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(items.map(item => item.value), [[0], '2026-12-17', 'private-test']);
+  assert.doesNotMatch(JSON.stringify(result), /private-test/);
+  for (const data of [{tags: [1]}, {day: '2026-02-30'}, {credential: 'x'}]) assert.equal((await api.fillForm('demo', data)).ok, false);
+});
+
+// 远程搜索走组件原有的参数和响应映射，不影响下拉框正在浏览的页码。
+test('选择器复用动态数据源并隔离分页和候选范围', async () => {
+  const mixin = load('resources/page-state/mixins/form/ts-form-select-state-mixin.js').default;
+  const {createOptionScope} = load('resources/page-state/option-scope.js');
+  const scope = createOptionScope(() => 'page');
+  const methods = components.TsFormSelect.methods;
+  const field = {
+    $options: {methods}, setNodeList: methods.setNodeList, $utils: Vue.prototype.$utils,
+    rootName: 'result.rows', textName: 'title', valueName: 'id', keyword: 'q',
+    params: {group: 1}, ajaxType: 'post', dynamicUrl: '/test', pageSize: 10,
+    pageCount: 8, reachPage: 6, selectedList: [{id: 9, title: '固定', disabled: true}], multiple: true,
+    moreSearchTip: {disabled: true},
+    async $https({data}) {
+      assert.deepEqual(data, {currentPage: 1, pageSize: 10, q: '甲', group: 1});
+      return {Status: 'OK', Return: {pageCount: 2, currentPage: 1, result: {rows: [{id: 1, title: '甲'}, {id: 2, title: '甲乙', disabled: true}]}}};
+    }
+  };
+  field.$https.CancelToken = {source: () => ({})};
+  field.nlPageSearchOptions = mixin.methods.nlPageSearchOptions.bind(field);
+  const writer = {field, actions: mixin.methods.nlPageGetCapabilities.call(field)};
+  const result = await scope.search(writer, '甲');
+  assert.deepEqual(result, {more: true, options: [{value: 1, text: '甲', path: ''}]});
+  assert.deepEqual([field.pageCount, field.reachPage], [8, 6]);
+  assert.equal((await scope.prepare(writer, [1], true)).code, 'field-unavailable');
+  assert.ok((await scope.prepare(writer, [9, 1], true)).valid());
+  field.params.group = 2;
+  assert.equal((await scope.prepare(writer, [9, 1], true)).code, 'search-required');
+});
+
+// 直接挂载报表编辑模板，只替换数据源画布，不依赖后台接口。
+test('报表模板顶部独立控件自动成组，原有绑定可回读且重复采集不增加监听', async () => {
+  const report = load('views/pages/report/report/report-edit.vue').default;
+  const tools = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({...report, components: {...components, ReportContent: box}, methods: {...report.methods, $hasBack: () => false}});
+  const api = vm.$pageState;
+  const counts = () => vm.$children[0].$children.map(child => child._scope.effects.length);
+  const before = counts();
+  const page = tools.compactPage(await api.getState());
+  assert.deepEqual(page, tools.compactPage(await api.getState()));
+  assert.deepEqual(counts(), before);
+  const [form] = page.forms;
+  assert.match(form.name, /^virtualForm_/);
+  assert.deepEqual(form.fields.map(item => item.name), ['name', 'type', 'authList', 'isActive']);
+  assert.equal(form.fields[0].label, 'page.name');
+  assert.ok(form.fields.every(item => item.writable));
+  assert.ok(form.fields[2].capabilities.searchOptions);
+  const turn = tools.createPageTurn(page, api, () => true, assert.fail);
+  const values = {name: '演示报表', type: '演示分类', isActive: 1};
+  const receipt = await turn.execute({name: 'fill_form', callId: 'test', arguments: {form: form.name, values}});
+  assert.deepEqual(receipt.completed, Object.keys(values));
+  for (const key of Object.keys(values)) assert.equal(vm.reportData[key], values[key]);
+});
+
+// 重名或动态字段不能让模型误写，嵌套容器和真实表单各自独立。
+test('虚拟表单分离同名路径并排除动态绑定和敏感值', async () => {
+  await mount({
+    data: {a: {name: '', password: 'private-value'}, b: {name: ''}, rows: ['hidden-value'], index: 0, items: [{name: 'real', type: 'text'}]},
+    template: `<TsContain><div slot="content">
+      <TsFormInput v-model="a.name"/><TsFormInput v-model="b.name"/>
+      <TsFormInput v-model="a.password" :pageState="{key:'safe'}"/>
+      <TsFormInput v-model="rows[index]" ref="dynamic"/>
+      <TsFormInput name="conflict"/><TsFormInput name="conflict"/>
+      <TsForm ref="normal" :item-list="items"/>
+      <TsContain><TsFormInput slot="content" v-model="a.name"/></TsContain>
+    </div></TsContain>`
+  });
+  const api = vm.$pageState;
+  const state = await api.getState();
+  const forms = flatten(state).filter(item => item.type === 'form');
+  assert.equal(forms.length, 3);
+  assert.doesNotMatch(JSON.stringify(state), /private-value|hidden-value/);
+  assert.deepEqual(forms[0].children.map(item => item.name), ['a.name', 'b.name', 'safe']);
+  assert.equal((await api.fillForm(forms[0].name, {'b.name': 'ok'})).ok, true);
+  assert.equal(vm.b.name, 'ok');
+  assert.equal(vm.a.name, '');
+  for (const key of ['safe', 'dynamic', 'conflict']) assert.equal((await api.fillForm(forms[0].name, {[key]: 'x'})).ok, false);
+});
+
+// 扫描所有参与采集的 Mixin 源码，避免新增状态监听。
+test('状态增强与页面对话 Mixin 不声明 Vue 监听', () => {
+  const files = [
+    ...fs.readdirSync(path.join(src, 'resources/page-state/mixins'), {recursive: true})
+      .filter(file => file.endsWith('.js')).map(file => 'resources/page-state/mixins/' + file),
+    page + 'common/common-auth-state-mixin.js', page + 'user-addview-test-state-mixin.js',
+    'commercial-module/ai/pages/topnav/aichat/ai-page-chat-mixin.js'
+  ];
+  for (const file of files) assert.doesNotMatch(fs.readFileSync(path.join(src, file), 'utf8'), /\bwatch\s*:|\$watch\s*\(/, file);
+});
+
+// 弹窗重渲染不应循环触发通知，只有层级变化时才通知。
+test('弹窗仅在实际层级变化时通知', async () => {
+  await mount({data: {z: 2100, title: '一'}, template: '<TsDialog :isShow="true" :zindex="z" :title="title"/>'});
+  const changes = [];
+  const off = vm.$pageState.onLayerChange(() => changes.push(vm.$pageState.activeLayer().z));
+  try {
+    vm.title = '二';
+    await Vue.nextTick();
+    await Vue.nextTick();
+    assert.deepEqual(changes, []);
+    vm.z = 2300;
+    await Vue.nextTick();
+    await Vue.nextTick();
+    assert.deepEqual(changes, [2300]);
+  } finally {
+    off();
+  }
+});
+
+// 使用报表实际 XML 编辑器声明和真实 TsCodemirror，替换底层绘制控件。
+test('数据源编辑器通过同步绑定读写 XML，范例、敏感及未命名编辑器不输出正文', async () => {
+  const source = fs.readFileSync(path.join(src, 'views/pages/report/report/report-content.vue'), 'utf8');
+  const editor = source.match(/<TsCodemirror\s+class="report-xml-code"[^>]*><\/TsCodemirror>/)[0];
+  const tools = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    data: {sql: null, updates: 0, secret: 'private-value', script: '{}'},
+    template: `<TsContain><div slot="content">
+      ${editor.replace('<TsCodemirror', '<TsCodemirror @change="updates++"')}
+      <TsCodemirror :isReadOnly="true" :pageState="{key:'example'}" value="private-example"/>
+      <TsCodemirror :config="{readOnly:true}" v-model="secret"/>
+      <TsCodemirror :pageState="{sensitive:true,key:'protected'}" :value.sync="secret"/>
+      <TsCodemirror :value.sync="secret"/>
+      <TsCodemirror codeMode="json" v-model="script"/>
+    </div></TsContain>`
+  });
+  const api = vm.$pageState;
+  const page = tools.compactPage(await api.getState());
+  assert.doesNotMatch(JSON.stringify(page.forms), /private-|example/);
+  const [form] = page.forms;
+  const sql = form.fields.find(item => item.name === 'sql');
+  assert.deepEqual([sql.label, sql.codeMode, sql.value, sql.writable], ['term.report.datasourceconfig', 'xml', '', true]);
+  const before = vm.updates;
+  const xml = '<root>\n  <!-- demo -->\n</root>';
+  const turn = tools.createPageTurn(page, api, () => true, assert.fail);
+  const result = await turn.execute({callId: 'xml', name: 'fill_form', arguments: {form: form.name, values: {sql: xml, script: '[]'}}});
+  assert.deepEqual(result.completed, ['sql', 'script']);
+  assert.equal(vm.sql, xml);
+  assert.equal(vm.script, '[]');
+  assert.equal(vm.updates, before + 1);
+  assert.equal((await api.fillForm(form.name, {sql: 12})).ok, false);
+  assert.equal((await api.fillForm(form.name, {protected: 'x'})).ok, false);
+  vm.sql = '<changed/>';
+  assert.equal(field(await api.getState(), 'sql').value, vm.sql);
+});
+
+// 使用真实表体、插槽和固定表头，底层拖动与滚动条由测试环境替换。
+test('只读容器从主表体采集可见文字，勾选、父子关系和权限互相隔离', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  components.TsTable = load('resources/components/TsTable/TsTable.vue').default;
+  const rows = [{id: 'private-id', title: '主行', count: 1, open: true}, {id: 'private-child', parent: 'private-id', title: '子行'}];
+  await mount({
+    data: {
+      rows, selected: [], loading: false, enabled: true, supported: true,
+      columns: [{key:'selection'}, {key:'title',title:'标题'}, {key:'hidden',title:'隐藏',isShow:false},
+        {key:'attrs',title:'属性'}, {key:'token',title:'标识'}, {key:'other',title:'其他'}, {key:'action'}]
+    },
+    template: `<TsContain :pageState="{mode:'readonly',title:'当前视图',loading,available:supported,viewMode:'tree'}">
+      <TsFormSwitch slot="topLeft" v-model="enabled"/>
+      <TsTable slot="content" keyName="id" resizeKey="test" :fixedHeader="true" :canExpand="true"
+        :value="selected" :tbodyList="rows" :theadList="columns"
+        :pageState="{readable:true,columns:{title:true,attrs:['ok'],token:true,hidden:true,action:true},parentKey:'parent',childCountKey:'count',expandedKey:'open'}">
+        <template #title="{row}"><span>{{row.title}}</span><button>private-action</button><i style="display:none">private-text</i><table><tr><td>private-nested</td></tr></table></template>
+        <template #attrs><span data-page-field="ok">可见</span><span data-page-field="other">private-field</span></template>
+        <template #other>private-other</template><template #action>private-action</template><template #token>private-token</template>
+        <template #expand>private-pager</template>
+      </TsTable>
+    </TsContain>`
+  });
+  const api = vm.$pageState;
+  const state = await api.getState();
+  assert.equal(state.interactionMode, 'readonly');
+  assert.equal(state.title, '当前视图');
+  assert.doesNotMatch(JSON.stringify(state), /private-|enabled/);
+  const [table] = state.tables;
+  assert.deepEqual(table.columns, ['标题','属性']);
+  assert.deepEqual(table.rows[0], {rowNumber:1, childCount:1, expanded:true, values:['主行','可见']});
+  assert.equal(table.rows[1].parentRowNumber, 1);
+  vm.selected = ['private-child'];
+  await Vue.nextTick();
+  const selection = (await api.getState()).tables[0];
+  assert.equal(selection.scope, 'selected');
+  assert.deepEqual(selection.rows, [{rowNumber:2,values:['子行','可见']}]);
+  vm.rows[1].title = '已刷新';
+  assert.equal((await api.getState()).tables[0].rows[0].values[0], '已刷新');
+  assert.equal(selection.rows[0].values[0], '子行');
+  vm.selected = ['gone'];
+  await Vue.nextTick();
+  assert.equal((await api.getState()).status, 'staleSelection');
+  vm.loading = true;
+  assert.equal((await api.getState()).status, 'loading');
+  vm.loading = false;
+  vm.supported = false;
+  assert.equal((await api.getState()).status, 'unsupported');
+});
+
+// 同一公共组件采集无业务插槽的普通列表，限制整页行数和字节数。
+test('普通表格按完整行截断，未授权表格和只读页面内的输入不允许写入', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  components.TsTable = load('resources/components/TsTable/TsTable.vue').default;
+  await mount({
+    data: {rows: Array.from({length: 55}, (_, i) => ({name:'设备'+i})), columns:[{key:'name', title:'设备名称'}], value:'private-input'},
+    template: `<TsContain :pageState="{mode:'readonly'}"><div slot="content">
+      <TsFormInput v-model="value"/>
+      <TsTable ref="devices" :tbodyList="rows" :theadList="columns" :pageState="{readable:true,columns:['name']}"/>
+      <TsTable :tbodyList="[{name:'private-row'}]" :theadList="columns"/>
+    </div></TsContain>`
+  });
+  const api = vm.$pageState;
+  const first = await api.getState();
+  assert.equal(first.tables.length, 1);
+  assert.equal(first.tables[0].includedCount, 50);
+  assert.equal(first.tables[0].rows[0].values[0], '设备0');
+  assert.equal(first.tables[0].truncated, true);
+  assert.doesNotMatch(JSON.stringify(first), /private-/);
+  assert.equal((await api.fillForm('devices', {value:'x'})).ok, false);
+  vm.rows = vm.rows.map(() => ({name:'中'.repeat(600)}));
+  await Vue.nextTick();
+  const last = await api.getState();
+  assert.ok(Buffer.byteLength(JSON.stringify(last)) <= 32768);
+  assert.equal(last.tables[0].rows[0].values[0].length, 500);
+  assert.ok(last.tables[0].includedCount < 50);
+});
+
+// 挂载告警页原模板和列渲染器，不启动真实查询、自动刷新或路由生命周期。
+test('告警管理按当前视图和真实展示列采集，勾选后不携带其他行', async () => {
+  global.COMMERCIAL_MODULES = [];
+  global.localStorage = {getItem: () => null, setItem: () => {}};
+  Vue.directive("auth", () => {});
+  Vue.component("Badge", {props:["text"],render(h){return h("span",this.text);}});
+  Vue.prototype.$AuthUtils = {hasRole: () => false, getCurrentUser: () => ({})};
+  global.GLOBAL_TABLESTRYLE = '';
+  const folder = 'community-module/alert/pages/alert/';
+  const page = load(folder + 'alert-manage.vue').default;
+  const theadList = [{key:'const_title',title:'标题'}, {key:'const_level',title:'级别'}, {key:'attr_custom',title:'扩展'}];
+  const tbodyList = [
+    {id:'a1',title:'父告警',childAlertCount:1,_hasChild:true,alertLevel:{label:'严重'},attrObj:{custom:'private-value'}},
+    {id:'a2',title:'子告警',fromAlertId:'a1',alertLevel:{label:'一般'}}
+  ];
+  await mount({
+    render:page.render, staticRenderFns:page.staticRenderFns, methods:page.methods, computed:page.computed,
+    components:{...components, TsTable:load('resources/components/TsTable/TsTable.vue').default, CombineSearcher:box,
+      AlertAttrViewer:load(folder+'alert-attr-viewer.vue').default},
+    data:{...page.data(),alertData:{theadList,tbodyList},attrList:theadList.map(c=>({name:c.key,kind:'const'})),alertViewData:{label:'运维视图'}}
+  });
+  const snapshot = await vm.$pageState.getState();
+  assert.equal(snapshot.title,'运维视图');
+  assert.equal(snapshot.viewMode,'tree');
+  const [table] = snapshot.tables;
+  assert.equal(table.name,'alert-table');
+  assert.deepEqual(table.rows[0].values,['父告警','严重']);
+  assert.equal(table.rows[1].parentRowNumber,1);
+  assert.doesNotMatch(JSON.stringify(snapshot),/private-value/);
+  vm.getSelected(['a2'],[tbodyList[1]]);
+  await Vue.nextTick();
+  assert.deepEqual((await vm.$pageState.getState()).tables[0].rows,[{rowNumber:2,values:['子告警','一般']}]);
+});
+
+// 非只读页面的嵌套表单仍能使用原填写接口，不把表格渲染成额外状态节点。
+test('未授权的普通表格透明穿透表单', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  components.TsTable = load('resources/components/TsTable/TsTable.vue').default;
+  await mount({
+    data:{rows:[{id:0}],columns:[{key:'editor',title:'编辑'},{key:'token',title:'Token'},{key:'action'}],note:'原值',hidden:'private-value'},
+    template:`<TsContain><TsTable slot="content" :tbodyList="rows" :theadList="columns" :fixedHeader="false">
+      <template #editor><TsFormInput v-model="note" name="note"/></template>
+      <template #token><TsFormInput v-model="hidden" name="secretNote"/></template>
+      <template #action><TsFormInput v-model="hidden" name="actionNote"/></template>
+    </TsTable></TsContain>`
+  });
+  const api = vm.$pageState;
+  const state = await api.getState();
+  assert.ok(!flatten(state).some(node => node.type === 'table'));
+  assert.doesNotMatch(JSON.stringify(state),/private-value|actionNote|secretNote/);
+  const form = flatten(state).find(node => node.type === 'form');
+  assert.equal((await api.fillForm(form.name, {note:'新值'})).ok,true);
+  assert.equal(vm.note,'新值');
+});
+
+// 接入记录沿用原始模板，替换远程查询，不为路由或表格补充任何感知声明。
+test('接入记录零配置读取基础列，聊天请求保留路由，排除原始报文和异常', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  Vue.directive('auth', () => {});
+  Vue.filter('formatDate', () => '2026-12-18 10:00');
+  const origin = load('community-module/alert/pages/alert/alert-origin-manage.vue').default;
+  const chat = load('commercial-module/ai/pages/topnav/aichat/ai-page-chat-mixin.js').default;
+  const row = {type:'linux',adaptor:'k8s',sourceName:'MQ',time:42,status:'failed',content:'private-content',error:'private-error'};
+  await mount({
+    render:origin.render, staticRenderFns:origin.staticRenderFns, methods:origin.methods,
+    components:{...components, AuditConfig:box, CombineSearcher:load('resources/components/CombineSearcher/CombineSearcher.vue').default,
+      TsTable:load('resources/components/TsTable/TsTable.vue').default},
+    data:{...origin.data.call(Vue.prototype),alertOriginData:{tbodyList:[row]}}
+  });
+  const previous = Vue.prototype.$tsrouter.currentRoute;
+  const current = {...previous,name:'alert-origin-manage',meta:{title:'接入记录'}};
+  Vue.prototype.$tsrouter.currentRoute = current;
+  try {
+    const ctx = {...chat.data(),...chat.methods,$route:current,$pageState:vm.$pageState,pageAware:true,nlPageAvailable:true,$t:translate};
+    const snapshot = await ctx.nlPagePrepareTurn('probe');
+    assert.equal(snapshot.name,'alert-origin-manage');
+    assert.equal(snapshot.title,'接入记录');
+    assert.equal(snapshot.interactionMode,'readonly');
+    assert.deepEqual(snapshot.tables[0].rows[0].values,['linux','k8s','MQ','2026-12-18 10:00','page.fail']);
+    assert.doesNotMatch(JSON.stringify(snapshot),/private-/);
+    assert.equal(ctx._pageTurn,null);
+  } finally {
+    Vue.prototype.$tsrouter.currentRoute = previous;
+  }
+});
+
+// 模拟同一页面中的表格、禁用字段和可编辑字段，写入时必须保留真实字段引用。
+test('混合页面同时读取表格和表单，只能填写可写字段', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    components:{...components,TsTable:load('resources/components/TsTable/TsTable.vue').default},
+    data:{note:'原值',locked:'只读值',rows:[{name:'设备A',status:'正常',token:'private-token',payload:'private-json'}],
+      columns:['name','status','token','payload'].map(key=>({key,title:key}))},
+    template:`<TsContain><div slot="content">
+      <TsFormInput v-model="note"/><TsFormInput v-model="locked" disabled/>
+      <TsTable :tbodyList="rows" :theadList="columns"/>
+    </div></TsContain>`
+  });
+  const state = compactPage(await vm.$pageState.getState());
+  assert.equal(state.interactionMode,'mixed');
+  assert.deepEqual(state.tables[0].rows[0].values,['设备A','正常']);
+  const [form] = state.forms;
+  assert.equal(form.fields.find(f => f.name === 'locked').value,'只读值');
+  assert.equal(form.fields.find(f => f.name === 'locked').writable,false);
+  assert.equal((await vm.$pageState.fillForm(form.name,{locked:'越权'})).ok,false);
+  assert.equal((await vm.$pageState.fillForm(form.name,{note:'新值'})).ok,true);
+  assert.equal(vm.note,'新值');
+  assert.equal(vm.locked,'只读值');
+});
+
+// 表头不等于数据授权。只给概览提供显示标题，搜索条件不应变成可编辑字段。
+test('未知列只提供表头，搜索器只读回显，切换到空白页面仍有真实标题', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    components:{...components,TsTable:load('resources/components/TsTable/TsTable.vue').default,
+      CombineSearcher:load('resources/components/CombineSearcher/CombineSearcher.vue').default},
+    data:{show:true, rows:[{custom:'private',token:'private'}], cols:[{key:'custom',title:'业务分类'},{key:'token',title:'Token'}]},
+    template:`<TsContain>
+      <CombineSearcher ref="searcher" slot="topRight" :searchList="[{name:'status',label:'状态'}]"/>
+      <TsTable v-if="show" slot="content" :theadList="cols" :tbodyList="rows"/>
+    </TsContain>`
+  });
+  const context = async () => compactPage(await vm.$pageState.getState());
+  const overview = await context();
+  assert.equal(overview.interactionMode,'overview');
+  assert.deepEqual(overview.headers,['业务分类']);
+  assert.doesNotMatch(JSON.stringify(overview),/private/);
+  vm.show = false;
+  assert.equal((await context()).title,'example');
+  vm.$refs.searcher.totalText = {status:'已完成',token:'private'};
+  const filtered = await context();
+  assert.equal(filtered.interactionMode,'readonly');
+  assert.equal(filtered.forms[0].fields[0].value,'已完成');
+  assert.equal(filtered.forms[0].fields[0].writable,false);
+  assert.doesNotMatch(JSON.stringify(filtered),/private/);
+});
+
+// 弹窗开启期间只采集顶层表格，关闭后恢复背景表格。
+test('活动层表格不与背景页面合并', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({
+    components:{...components,TsTable:load('resources/components/TsTable/TsTable.vue').default},
+    data:{show:true,cols:[{key:'name',title:'名称'}],rows:[{name:'background'}],inside:[{name:'foreground'}]},
+    template:`<div><TsTable :tbodyList="rows" :theadList="cols"/>
+      <TsDialog v-if="show" :isShow="true" :zindex="1500" title="业务">
+        <TsTable :tbodyList="inside" :theadList="cols"/>
+      </TsDialog></div>`
+  });
+  const current = async () => compactPage(await vm.$pageState.getState({activeOnly:true}));
+  const modal = await current();
+  assert.equal(modal.dialogTitle,'业务');
+  assert.deepEqual(modal.tables.map(t => t.rows[0].values),[['foreground']]);
+  vm.show = false;
+  await Vue.nextTick();
+  assert.deepEqual((await current()).tables.map(t => t.rows[0].values),[['background']]);
 });

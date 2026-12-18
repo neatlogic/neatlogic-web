@@ -1,11 +1,49 @@
+import {readonlyPage} from './readonly-page.js';
 import { completeState, isVisible, stateText } from './state-filter.js';
 
 // 通过 $createDialog 创建的独立根实例不在路由树内，只在显示期间保存引用。
 const standaloneDialogs = new Set();
-export function trackStandaloneDialog(vm, visible) {
-  if (vm.$parent) return;
-  if (visible) standaloneDialogs.add(vm);
-  else standaloneDialogs.delete(vm);
+const openDialogs = new Set();
+const layerListeners = new Set();
+
+// 弹窗切换后只检查层级，不重复采集表单。移除后重新显示会生成新的层元素。
+export function trackDialog(vm, visible) {
+  if (process.env.NODE_ENV !== 'development' && vm.$parent) return;
+  if (visible) {
+    openDialogs.add(vm);
+    if (!vm.$parent) standaloneDialogs.add(vm);
+  } else {
+    openDialogs.delete(vm);
+    standaloneDialogs.delete(vm);
+  }
+  if (layerListeners.size) vm.$nextTick(() => layerListeners.forEach(listener => listener()));
+}
+
+// 仅在页面工具使用期间监听，调用方在销毁时退订。
+export function onLayerChange(listener) {
+  layerListeners.add(listener);
+  return () => layerListeners.delete(listener);
+}
+
+// 使用与快照相同的排序规则，返回本地标识，避免将实例或 DOM 送给模型。
+export function activeLayer() {
+  const layers = [];
+  const visibility = new WeakMap();
+  openDialogs.forEach(vm => {
+    if (vm._inactive || !vm.isShow || vm.pageState?.ignore || !isVisible(vm.$el, visibility)) return;
+    const el = vm.nlPageGetStateLayerElement();
+    if (isVisible(el, visibility)) layers.push({el, z: Number(window.getComputedStyle(el).zIndex) || 0, title: vm.hasHeader ? stateText(vm.title) : ''});
+  });
+  const top = layers.sort(compareLayers).pop();
+  return {id: top ? layerId(top.el) : 0, z: top?.z || 0, title: top?.title || ''};
+}
+
+const layerIds = new WeakMap();
+let sequence = 0;
+// 同名弹窗和同一组件重新打开都必须隔离。
+function layerId(el) {
+  if (!layerIds.has(el)) layerIds.set(el, ++sequence);
+  return layerIds.get(el);
 }
 
 // 访问记录、可见性缓存和诊断只属于当前一次采集。异常消息可能携带表单值，禁止记录。
@@ -14,6 +52,7 @@ function createContext(warnings) {
     visited: new Set(),
     visibility: new WeakMap(),
     instanceIds: new WeakMap(),
+    region: {tables: []},
     warn(code, name) {
       if (warnings) warnings.push(name ? { code, name } : { code });
     }
@@ -24,24 +63,62 @@ function createContext(warnings) {
 function visit(vm, context, result) {
   if (!vm || context.visited.has(vm)) return;
   context.visited.add(vm);
+  const parentMode = context.readonly;
+  const region = context.region;
+  const outerTable = context.inTable;
   try {
     if (vm._inactive || vm._isDestroyed || vm._isBeingDestroyed || !isVisible(vm.$el, context.visibility)) return;
-    if (!vm.$options.pageStateProvider) {
+    if (vm.$options.pageStateProvider && vm.pageState?.ignore) return;
+    const table = vm.$options.nlPageTable;
+    if (table && vm.pageState?.sensitive) return;
+    if (outerTable instanceof Set && vm.$options.pageStateProvider && !vm.nlPageGetStateLayerElement &&
+      !outerTable.has(vm.$el.closest('td'))) return;
+    // 兼容原有严格只读容器，未声明的表格和工具栏控件不在原授权范围。
+    if (context.readonly && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
+    if (context.readonly && !table && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
       vm.$children.forEach(child => visit(child, context, result));
       return;
     }
-    if (vm.pageState && vm.pageState.ignore) return;
+    if (!vm.$options.pageStateProvider || (table && process.env.NODE_ENV !== 'development')) {
+      vm.$children.forEach(child => visit(child, context, result));
+      return;
+    }
+    // 弹窗和背景独立记录表格，最终只把活动层交给聊天。
+    if (vm.nlPageGetStateLayerElement) {
+      context.region = {tables: []};
+      context.inTable = false;
+    }
+    if (table) {
+      context.inTable = new Set();
+      if (!outerTable) {
+        const state = vm.nlPageGetState(context);
+        if (state) {
+          context.region.tables.push(state);
+          if (!context.layers) result.push(state);
+        }
+      }
+      // 表格本身没有写入能力，内嵌表单沿用原有组件的能力和字段定位。
+      if (vm.pageState?.readable === false) return;
+
+      vm.$children.forEach(child => visit(child, context, result));
+      return;
+    }
     const node = vm.nlPageGetState(context);
     if (!node) return;
     if (context.layers && node.type === 'dialog') {
       // 按实际挂载位置排序，Vue 子组件顺序不一定等于弹窗显示顺序。
       const el = vm.nlPageGetStateLayerElement();
-      context.layers.push({ el, node, z: Number(window.getComputedStyle(el).zIndex) || 0 });
+      context.layers.push({ el, node, region: context.region, z: Number(window.getComputedStyle(el).zIndex) || 0 });
     } else {
       result.push(node);
     }
   } catch (error) {
+    if (vm.$options.nlPageTable) context.region.status = 'unavailable';
     context.warn('collect-failed', vm.$options.name);
+  } finally {
+    context.readonly = parentMode;
+    context.inTable = outerTable;
+    context.region = region;
   }
 }
 
@@ -106,11 +183,30 @@ export function collectPage(route, options = {}, warnings, targets) {
   };
   standaloneDialogs.forEach(dialog => visit(dialog, context, children));
   const layers = context.layers.sort(compareLayers).map(({ node }) => node);
+  // 若顶层业务弹窗未接入当前路由树，禁止回退到被遮挡的底层表单。
+  if (options.layerId !== undefined) {
+    const top = context.layers[context.layers.length - 1];
+    if (options.layerId !== (top ? layerId(top.el) : 0)) return null;
+  }
   page.active = !layers.length;
   if (layers.length) {
     const active = layers[layers.length - 1];
     active.active = true;
     page.children = options.activeOnly ? [active] : (page.children || []).concat(layers);
+  }
+  const region = context.layers[context.layers.length - 1]?.region || context.region;
+  if (region.status || region.tables.length) {
+    region.tables.forEach(table => completeState(table, context));
+    const snapshot = readonlyPage(page, region, region.tables);
+    if (snapshot.status) return snapshot;
+    // 保留字段对象和写入弱映射，不复制整个 Vue 子树。
+    Object.assign(page, snapshot);
+    const writable = node => node.writable || node.children?.some(writable);
+    page.interactionMode = writable(layers[layers.length - 1] || page) ? 'mixed' : 'readonly';
+  } else {
+    if (region.headers?.length) page.headers = region.headers;
+    if (region.title) page.title = region.title;
+    if (region.description) page.description = region.description;
   }
   return completeState(page, context);
 }

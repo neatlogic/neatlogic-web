@@ -58,6 +58,7 @@ import 'codemirror/mode/javascript/javascript';
 import 'codemirror/mode/htmlmixed/htmlmixed';
 import 'codemirror/mode/xml/xml';
 import 'codemirror/mode/sql/sql';
+import TsCodemirrorStateMixin from '@/resources/page-state/mixins/form/ts-codemirror-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 import clipboard from '@/resources/directives/clipboard.js';
 
@@ -66,7 +67,7 @@ export default {
   components: { codemirror },
   directives: { clipboard },
   tagComponent: 'TsForm',
-  mixins: [formMixins],
+  mixins: [formMixins, TsCodemirrorStateMixin],
   model: {
     prop: 'value',
     event: 'change'

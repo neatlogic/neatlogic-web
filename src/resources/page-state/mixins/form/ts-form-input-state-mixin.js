@@ -1,3 +1,4 @@
+import validators from '@/resources/plugins/TsForm/TsValidtor';
 import FormStateMixin, { fieldState, registerWriter } from './form-state-mixin.js';
 
 export default {
@@ -8,6 +9,9 @@ export default {
       const state = fieldState(this, 'input', this.currentValue, ctx);
       if (!state) return null;
       state.inputType = this.type || 'text';
+      // 仅传内置格式规则的名称和通用说明，不传自定义校验消息及请求参数。
+      const rules = (this.validateList || []).filter(rule => ['char', 'number', 'mail', 'phone', 'ip', 'url'].includes(rule));
+      if (rules.length) state.constraints = rules.map(rule => ({rule, hint: validators[rule].message}));
       if (this.maxlength != null && this.maxlength !== '' && Number.isFinite(Number(this.maxlength))) {
         state.maxlength = Number(this.maxlength);
       }

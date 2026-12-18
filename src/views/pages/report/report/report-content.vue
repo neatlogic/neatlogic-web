@@ -52,6 +52,7 @@
       <TsCodemirror
         class="report-xml-code"
         codeMode="xml"
+        :pageState="{key: 'sql', description: $t('term.report.datasourceconfig')}"
         :value.sync="sql"
         height="100%"
       ></TsCodemirror>

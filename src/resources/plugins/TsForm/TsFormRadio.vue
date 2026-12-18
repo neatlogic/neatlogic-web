@@ -49,11 +49,12 @@
   </div>
 </template>
 <script>
+import TsFormRadioStateMixin from '@/resources/page-state/mixins/form/ts-form-radio-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 export default {
   name: 'TsFormRadio',
   tagComponent: 'TsForm',
-  mixins: [formMixins],
+  mixins: [TsFormRadioStateMixin, formMixins],
   model: {
     prop: 'value',
     event: 'change'

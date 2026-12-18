@@ -145,6 +145,7 @@
   </div> 
 </template>
 <script>
+import CombineSearcherStateMixin from '@/resources/page-state/mixins/combine-searcher-state-mixin.js';
 import debounce from 'lodash/debounce';
 import TsFormInput from '@/resources/plugins/TsForm/TsFormInput.vue';
 import TsForm from '@/resources/plugins/TsForm/TsForm.vue';
@@ -157,6 +158,7 @@ export default {
   },
   filters: {},
   directives: { ClickOutside },
+  mixins: [CombineSearcherStateMixin],
   model: {
     prop: 'value',
     event: 'change'

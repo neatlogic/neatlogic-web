@@ -361,6 +361,7 @@
 <script>
 import scrollHidden from '@/resources/directives/scroll-hidden.js';
 import draggable from 'vuedraggable';
+import TsTableStateMixin from '@/resources/page-state/mixins/ts-table-state-mixin.js';
 import THead from './component/table-thead.vue';
 import TBody from './component/table-tbody.vue';
 import ColGroup from './component/col-group.vue';
@@ -376,6 +377,7 @@ export default {
     TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch')
   },
   directives: { scrollHidden, customScrollbar: customScrollbar },
+  mixins: [TsTableStateMixin],
   model: {
     prop: 'value',
     event: 'change'

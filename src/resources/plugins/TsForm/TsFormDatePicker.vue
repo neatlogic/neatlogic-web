@@ -86,6 +86,7 @@
 import Vue from 'vue';
 import DatePicker from 'neatlogic-ui/iview/components/date-picker';
 import { parseDate } from 'neatlogic-ui/iview/components/date-picker/util';
+import TsFormDatePickerStateMixin from '@/resources/page-state/mixins/form/ts-form-date-picker-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 import formScrollMixins from '@/resources/mixins/formScrollMixins.js';
 
@@ -147,7 +148,7 @@ export default {
       }
     }
   },
-  mixins: [formMixins, formScrollMixins],
+  mixins: [TsFormDatePickerStateMixin, formMixins, formScrollMixins],
   model: {
     prop: 'value',
     event: 'change'

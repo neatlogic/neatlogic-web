@@ -35,17 +35,22 @@ const result = await window.$pageState.fillForm('userForm', {
 result
 ```
 
-- 仅活动层中唯一的可编辑表单可寻址。仅支持直接子字段，要求字段声明 `pageState: {includeValue: true, writable: true}`，且快照中 `writable === true`。敏感字段、禁用项和未显示字段不会写入。正式用户页未开放填写。生产环境不注册填写 API。
+- 仅活动层中唯一的可编辑表单可寻址。开发环境中 TsForm 内已接入的有名可编辑控件默认可读写。可通过 `pageState: {writable: false}` 限制写入，`includeValue: false` 同时关闭取值与写入，敏感字段必须标记 `sensitive: true`。生产环境不注册填写 API。
 - 文本、邮箱、电话和多行文本传字符串。开关及直接绑定配置项 value 的枚举插槽使用快照中的 allowedValues，保留数字类型。插槽需另行声明 `pageState.allowedValues`。团队和角色多选使用带前缀的标识数组，如 `{roleUuidList: ['role#实际角色UUID']}`，传空数组清空。未搜索过且不在已选列表的标识可能返回 `search-required`，角色变更还会触发继承权限查询。
 - 返回 `{ok, updated, errors, state}`。updated 为已执行变更的字段名，跳过相同值。errors 只提供字段名和错误码。预检失败时整批不写入，写入过程中如果后续字段状态改变或控件报错则停止，已完成项不回滚。state 是 Vue 更新后的活动层快照。
 - ok 只表示填写调用成功。控件沿用原有 change 事件，失焦校验、远程校验或授权查询可能尚未完成，可稍后再次调用 `$pageState.getState()`。填写接口不会提交表单。
+
+- 单选和复选按当前可选的 `options` 传值，复选传数组。日期和时间使用面板的 `format` 文本，范围传有序的两个值。自定义对象返回模式暂不开放写入。
+- 表单联动后重新采集活动层，字段结构变化时回传新快照并刷新本轮工具声明。仅采集已经渲染的字段，异步选项尚未加载时可稍后重试。原有 change 事件可能发起查询或其他业务动作。
+
+- TsCodemirror 通过 `codeMode` 描述语言，按字符串读写整段文本。支持静态 v-model。使用 `:value.sync` 时需声明 name 或 pageState.key，并建议用国际化 description 标注用途。未命名的同步编辑器、只读范例、加载中的编辑器不采集。编辑器正文可能包含凭据，敏感编辑器必须声明 `pageState.sensitive` 或 `ignore`。填写不调用执行或保存接口。
 
 ## AI 侧栏试用
 
 使用已加载页面工具的 AI 后端和支持 Function Calling 的聊天模型。在开发环境打开用户测试页，点击右上角 AI 图标，打开“感知当前页面”。例如发送“把用户名改成张三，设为 VIP，关闭激活，并加入运维部”。测试页仅改动本地表单。用户密码仍需手动输入。
 
-- 新会话默认关闭。开关按租户和会话保存在当前标签页，切换页面会保留开关并作废上一页尚未执行的调用。开启期间，发送消息会携带活动表单的精简状态，包括声明开放的姓名、电话等值。测试时建议使用虚构数据。
-- 模型可以调用 `search_options`。底层 `searchOptions(form, field, keyword)` 使用 UserSelect 的检索条件，只支持已开放的团队和角色多选。唯一匹配的标识可供本轮 `fill_form` 使用。多个候选先填写其他字段，再通过聊天按钮追加选择。无匹配时换用更具体的关键词。
+- 新会话默认关闭。开关按租户和会话保存在当前标签页，切换页面会保留开关并作废上一页尚未执行的调用。开启期间，发送消息会携带活动表单的精简状态，包括可编辑的姓名、电话等值。测试时建议使用虚构数据。
+- 模型可以调用 `search_options`。底层 `searchOptions(form, field, keyword)` 复用 UserSelect 或 TsFormSelect 的选项来源，下拉选项必须先搜索或已经选中。唯一匹配的标识可供本轮 `fill_form` 使用。多个候选先填写其他字段，再通过聊天按钮追加选择。无匹配时换用更具体的关键词。
 - `fill_form` 通过页面 API 执行并回读实际值，同一表单等待模型期间手动改过的目标字段可能被覆盖。页面操作摘要仅记录字段和结果。原始聊天消息仍按已有会话机制保存。
 - 首版使用单节点内存传递工具参数和回执，SSE 与回执请求需落到同一进程。每轮最多调用模型八次，每次工具回执最长等待 30 秒。历史记录不会再次执行填写。
 
@@ -73,8 +78,50 @@ if (!more && exact.length === 1) {
 - 配置式 TsForm 使用对象键或数组项 name。独立字段建议提供 name 和国际化 label。复用静态 ref 作为表单名，循环实例需要显式稳定标识。临时标识只用于当前实例，不可跨挂载引用。
 - 字段配置或组件 prop 可使用 `pageState`。key 覆盖默认标识，description 提供国际化用途说明，ignore 排除子树，sensitive 禁止输出实际值，includeValue 显式开放非敏感基本类型值。标题、说明和标识使用固定语义，不能拼入账号、凭证等业务数据。自定义插槽从配置项读取值，不抓取正文。
 - 仅采集已挂载并显示的组件，隐藏步骤、未激活页签及禁用显示的弹窗不参与。只读和禁用字段保留并标明不可编辑。hasError 表示当前已有错误，不代表执行了完整校验。
-- 当前支持 TsContain、TsDialog、TsForm、TsFormItem、TsFormInput、TsFormSwitch、UserSelect 和用户管理 CommonAuth。未适配的控件不保证能提取状态。
+- 当前支持 TsContain、TsDialog、TsForm、TsFormItem、TsFormInput、TsFormSwitch、TsFormRadio、TsFormCheckbox、TsFormSelect、TsFormDatePicker、TsCodemirror、UserSelect 和用户管理 CommonAuth。未适配的控件不保证能提取状态。
+
+## TsContain 独立控件
+
+- 仅开发环境按需归集。容器把独立控件放到当前快照的 `virtualForm_<容器实例编号>`，不增加组件或 DOM。真实 TsForm、嵌套容器和弹窗独立处理。每次从当前状态读取表单名，不跨挂载复用。
+- 优先使用 pageState.key、name、静态 v-model 点路径末段和 ref。重名时用完整路径区分，仍重复的字段及动态下标不进入虚拟表单。解析路径仅用于命名，写入仍走控件事件。
+- 相邻 label 和工具栏纯文本只用于补充字段含义，请使用固定文案。自定义敏感字段必须标记 sensitive。只用于搜索、不希望发送的控件应指定 pageState.ignore。
+- 页面状态 Mixin 禁止声明 watch 或调用 $watch。字段在采集时读取。弹窗通过挂载、更新和销毁钩子登记面板，仅面板或层级变化时通知；路由切换使用当前轮次的 afterEach，结束时释放。
 
 ## 回归检查
 
 在 neatlogic-web 目录运行 `node --test src/resources/page-state/__tests__/*.cjs src/views/pages/framework/users/common/__tests__/*.cjs`。新增组件需覆盖可见性、重复采集、敏感值过滤及未保存输入。
+
+## 自动感知表单和列表（开发环境）
+
+标准组件在公共 Mixin 中按需采集。业务页面先用 `pageState` 声明语义和允许读取的范围，特殊关系优先用字段名映射。只有画布、拓扑等无法通过现有组件及声明表达的结构才考虑专属 Mixin。公共代码不得依赖业务模块、路由或接口。沿用 `nlPage` 方法前缀，不增加 watch、$watch、MutationObserver 或轮询。后续接入搜索、树和页签也遵循这些规则。
+
+默认无需声明页面模式。打开页面感知后，聊天按当前路由和顶层弹窗重新采集。页面标题和弹窗标题分别保存在 `title` 和 `dialogTitle` 中。只采集已接入组件，不抓取整页正文。
+
+- 可写表单保持原有工具能力。只读或禁用字段可按字段规则提供值，不能填写。可用 `writable: false` 单独关闭写入。
+- 同时存在可写字段和可读表格时为 `mixed`，表格仅作参考，填写目标仍以当前表单的字段权限为准。
+- 只有可读表格或只读字段时为 `readonly`。CombineSearcher 只提供已生效且符合规则的回显条件。
+- 没有可读数据时为 `overview`，只给出实际页面身份、可用表头等概览，不推测列表内容。
+
+TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态、时间等常见列，规则见 `display-policy.js`。未知列、原始报文、凭证和 HTML 列不会自动提供正文。表格内的独立编辑控件仍遵循表单规则。使用 `ignore: true` 排除组件子树。表格声明 `readable: false` 时最多保留非敏感表头。
+
+以下声明用于严格限制分析范围，适合只允许分析指定列的业务页面。
+
+```vue
+<TsContain :pageState="{ mode: 'readonly', title: viewTitle, loading: isLoading, viewMode, available: showList }">
+  <template v-slot:content>
+    <TsTable
+      ref="devices"
+      v-bind="tableData"
+      keyName="id"
+      :value="selectedIds"
+      :pageState="{ readable: true, columns: ['name', 'status'] }"
+    />
+  </template>
+</TsContain>
+```
+
+- 容器可用 `description` 补充业务含义。显式 `mode: 'readonly'` 只允许声明可读的表格，排除工具栏、搜索器和表单写入。加载中、视图不支持或勾选失效时不会回退到全页分析。
+- 表格可单独声明 `columns` 替代自动列规则。列名取最终显示表头，值取主表体可见文字。列表形式允许整列，对象形式如 `{ name: true, properties: ['region'] }`。聚合列在子项元素上用 `:data-page-field="property.key"` 标记，必须逐个授权，空数组表示关闭。用 `data-page-ignore` 排除额外装饰文字。隐藏内容、操作列和嵌套表格不采集。不要授权可能包含凭证或个人隐私的自由文本，列名过滤无法识别所有敏感正文。
+- 默认勾选优先，否则取当前页，含已展开的真实数据行。可声明 `parentKey`、`childCountKey`、`expandedKey` 和 `loadingKey`。主键仅用于本地匹配，行号取当前主表体位置，父行不在范围内时省略其引用。不会自动查询、刷新、展开或翻页。
+- 所有表格共享 50 行和 32 KiB UTF-8 JSON 预算，每格最多 500 个字符，按完整行截断。检查 `await window.$pageState.inspect()` 中的 `scope`、`loadedCount`、`selectedCount`、`includedCount`、`truncated` 及诊断。表格没有数据时允许返回空列表。
+- 用户在 AI_CHAT 打开页面感知并主动提问时采集一次。只读和概览轮次仅使用当前问题和快照，不装配工具、技能、检索或附件。实时回答和调试可见授权数据，含表格的历史回答只保存范围、数量及操作摘要。用户主动输入的问题仍按普通聊天保存。

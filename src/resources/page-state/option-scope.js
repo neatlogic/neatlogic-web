@@ -42,6 +42,8 @@ export function createOptionScope(currentRoute) {
         !keys.every(key => typeof key === 'string' || Number.isFinite(key))) return {code: 'invalid-value'};
       const entry = entryFor(writer);
       const selected = new Map(actions.selectedOptions().map(item => [item.value, item]));
+      // 替换多选结果时也不能移除已锁定的选项。
+      if (multiple && [...selected.values()].some(item => actions.isDisabled?.(item) && !keys.includes(item.value))) return {code: 'field-unavailable'};
       const missing = keys.filter(key => !selected.has(key) && !entry.items.has(key));
       if (missing.length && actions.resolveOptions) {
         const resolved = await actions.resolveOptions(missing);
@@ -51,7 +53,7 @@ export function createOptionScope(currentRoute) {
       }
       const items = keys.map(key => selected.get(key) || entry.items.get(key));
       if (items.some(item => !item)) return {code: 'search-required'};
-      if (items.some(item => actions.isDisabled?.(item))) return {code: 'field-unavailable'};
+      if (items.some(item => (!multiple || !selected.has(item.value)) && actions.isDisabled?.(item))) return {code: 'field-unavailable'};
       return {
         valid: () => entry === entryFor(writer),
         apply: () => actions.selectOptions(items)

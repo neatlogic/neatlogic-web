@@ -53,11 +53,12 @@
   </div>
 </template>
 <script>
+import TsFormCheckboxStateMixin from '@/resources/page-state/mixins/form/ts-form-checkbox-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 export default {
   name: 'TsFormCheckbox',
   tagComponent: 'TsForm',
-  mixins: [formMixins],
+  mixins: [TsFormCheckboxStateMixin, formMixins],
   model: {
     prop: 'value',
     event: 'change'

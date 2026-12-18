@@ -1,16 +1,33 @@
 import BaseStateMixin from './base-state-mixin.js';
-import { trackStandaloneDialog } from '../state-collector.js';
+import { trackDialog } from '../state-collector.js';
 import { isVisible } from '../state-filter.js';
+
+// 仅登记实际渲染的层级变化，不写入 Vue 响应式数据。
+const layers = new WeakMap();
+function syncLayer(vm) {
+  const previous = layers.get(vm);
+  const element = vm.isShow && vm.nlPageGetStateLayerElement();
+  if (!element) {
+    if (layers.delete(vm)) trackDialog(vm, false);
+  } else if (previous?.element !== element || previous.z !== vm.zindex) {
+    layers.set(vm, {element, z: vm.zindex});
+    trackDialog(vm, true);
+  }
+}
 
 export default {
   mixins: [BaseStateMixin],
   // 独立创建的弹窗可能在挂载时就已打开。
   mounted() {
-    trackStandaloneDialog(this, this.isShow);
+    syncLayer(this);
+  },
+  // 复用同一弹窗时，渲染结束后再检查真实面板。
+  updated() {
+    syncLayer(this);
   },
   // 被父页面直接移除时同样清除引用。
   beforeDestroy() {
-    trackStandaloneDialog(this, false);
+    if (layers.delete(this)) trackDialog(this, false);
   },
   methods: {
     // transfer 会移动内容而保留外壳，层级以真正的遮罩或侧滑面板为准。
@@ -23,12 +40,6 @@ export default {
     nlPageGetSelfState(context) {
       if (!this.isShow || !isVisible(this.nlPageGetStateLayerElement(), context.visibility)) return null;
       return { type: 'dialog', dialogType: this.type, title: this.hasHeader ? this.title : '', visible: true, active: false };
-    }
-  },
-  watch: {
-    // $createDialog 关闭时可能仅改变 isShow，并不销毁根实例。
-    isShow(visible) {
-      trackStandaloneDialog(this, visible);
     }
   }
 };

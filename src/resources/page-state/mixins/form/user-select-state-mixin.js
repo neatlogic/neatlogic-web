@@ -3,7 +3,7 @@ import FormStateMixin, { fieldState, registerWriter } from './form-state-mixin.j
 export default {
   mixins: [FormStateMixin],
   methods: {
-    // 字段只有显式允许读写时才会对外开放选择能力。
+    // 按表单统一读写策略开放人员选择能力。
     nlPageGetSelfState(ctx) {
       const state = fieldState(this, 'userselect', this.currentValue, ctx);
       if (!state) return null;
