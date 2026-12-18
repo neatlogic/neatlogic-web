@@ -22,8 +22,10 @@
   </div>
 </template>
 <script>
+import InputSearcherStateMixin from '@/resources/page-state/mixins/input-searcher-state-mixin.js';
 export default {
   name: 'InputSearcher',
+  mixins: [InputSearcherStateMixin],
   props: {
     size: { type: String },
     value: {

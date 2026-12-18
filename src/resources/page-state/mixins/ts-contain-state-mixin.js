@@ -1,3 +1,4 @@
+import {collectDeclaredGroups} from '../declared-groups.js';
 import BaseStateMixin from './base-state-mixin.js';
 import {isVisible, stateText} from '../state-filter.js';
 
@@ -37,6 +38,7 @@ export default {
     },
     // 仅重组当前快照，保留字段对象及其弱映射中的写入能力。
     nlPageMergeState(self, children, ctx) {
+      collectDeclaredGroups(this, this.$el, ctx);
       const fields = children.filter(node => ctx.standalone?.has(node));
       if (fields.length) {
         const repeated = duplicateNames(fields);

@@ -1,7 +1,7 @@
 <template>
   <div class="ServiceDirectory">
     <loading :loadingShow="loadingShow" type="fix"></loading>
-    <TsContain border="border">
+    <TsContain border="border" :pageState="{ loading: loadingShow }">
       <template slot="topRight">
         <TsRow>
           <Col :span="8"><Cascader
@@ -23,7 +23,7 @@
       <div slot="content" class="catalog-content">
         <div class="service-content">
           <!-- 收藏模块 -->
-          <div class="service-block">
+          <div class="service-block" :data-page-group="$t('page.collect')">
             <div v-show="favoriteData.channelList != ''" class="block-top">
               <div class="title text-title">
                 <span class="text-grey">{{ $t('page.collect') }}</span>
@@ -44,7 +44,7 @@
                   <div :class="favoriteData.pageCount > 1 ? 'heightBlock' : ''" class="catalog">
                     <div v-for="(item, index) in favoriteData.channelList" :key="index">
                       <Col span="6">
-                        <div class="list collection bg-op noShadow" @click="goWorkOrder(item)">
+                        <div class="list collection bg-op noShadow" data-page-item @click="goWorkOrder(item)">
                           <div class="favorite text-primary" :class="item.isFavorite ? 'like' : ''" @click.stop="changeLike(item.parentUuid, item)">
                             <i class="tsfont-star"></i>
                           </div>
@@ -52,7 +52,7 @@
                             <i class="logo-icon" :class="[item.icon ? item.icon : 'tsfont-ip-list', item.color ? '' : 'text-primary']" :style="item.color ? `color:${item.color}` : ''"></i>
                           </div>
                           <div class="content">
-                            <div class="title">{{ item.name }}</div>
+                            <div class="title" data-page-field="name" :data-page-label="$t('page.name')">{{ item.name }}</div>
                             <Tooltip
                               class="text"
                               transfer
@@ -62,7 +62,13 @@
                               theme="light"
                             >
                               <div slot="content" class="tooltip-content" v-html="item.desc ? removeHTMLTag(escape2Html(item.desc)) : ''"></div>
-                              <div class="overflow" style="width: 100%;" v-html="item.desc ? removeHTMLTag(escape2Html(item.desc)) : '-'"></div>
+                              <div
+                                class="overflow"
+                                style="width: 100%;"
+                                data-page-field="description"
+                                :data-page-label="$t('page.description')"
+                                v-html="item.desc ? removeHTMLTag(escape2Html(item.desc)) : '-'"
+                              ></div>
                             </Tooltip>
                           </div>
                         </div>
@@ -96,6 +102,7 @@
     <TsDialog
       :type="type"
       :isShow.sync="modal"
+      :pageState="{ loading: dialogLoading }"
       :hasFooter="false"
       :maskClose="true"
       :className="serviceDilog"
@@ -115,16 +122,17 @@
           />
         </div>
         <loading :loadingShow="dialogLoading" type="fix"></loading>
-        <div v-if="moreList.channelList != ''" class="pb-md">
+        <div v-if="moreList.channelList != ''" class="pb-md" :data-page-group="moreTitle.join(' / ')">
           <div
             v-for="(all_item, all_index) in moreList.channelList"
             :key="all_index"
             class="more-item li-hover"
+            data-page-item
             :class="all_item.isFavorite == '1' ? 'like' : ''"
             @click="goWorkOrder(all_item)"
           >
             <i :class="all_item.icon ? all_item.icon : 'tsfont-ip-list'"></i>
-            <span class="text">{{ all_item.name }}</span>
+            <span class="text" data-page-field="name" :data-page-label="$t('page.name')">{{ all_item.name }}</span>
             <i class="right text-primary" :class="all_item.isFavorite ? 'tsfont-star' : 'tsfont-star-border'" @click.stop="changeLike(all_item.parentUuid, all_item)"></i>
           </div>
         </div>

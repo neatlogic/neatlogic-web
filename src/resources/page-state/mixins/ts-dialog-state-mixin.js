@@ -1,3 +1,4 @@
+import {collectDeclaredGroups} from '../declared-groups.js';
 import BaseStateMixin from './base-state-mixin.js';
 import { trackDialog } from '../state-collector.js';
 import { isVisible } from '../state-filter.js';
@@ -39,6 +40,8 @@ export default {
     // 只描述可见弹窗，不采集弹窗正文或按钮回调。
     nlPageGetSelfState(context) {
       if (!this.isShow || !isVisible(this.nlPageGetStateLayerElement(), context.visibility)) return null;
+      if (process.env.NODE_ENV === 'development' && this.pageState?.loading) context.region.status = 'loading';
+      collectDeclaredGroups(this, this.$refs.dialogContent || this.$refs.slider, context);
       return { type: 'dialog', dialogType: this.type, title: this.hasHeader ? this.title : '', visible: true, active: false };
     }
   }

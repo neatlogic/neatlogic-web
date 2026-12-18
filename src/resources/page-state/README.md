@@ -131,3 +131,20 @@ TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态
 普通分页和滚动加载都从当前 `list` 对应的主卡片读取，跳过新增占位卡。默认仅采集可见的 header 标题区。正文、页脚需要逐个授权，例如 `:pageState="{ columns: ['header', 'body', 'footer'] }"`。仅在确认区域内没有敏感信息时授权。局部使用 `data-page-ignore`，整组使用 `pageState.ignore`。自动过滤无法识别所有自由文本中的敏感信息。
 
 复用 `tables` 协议，`type: 'card'` 表示每行是一张卡片，列对应授权区域。优先使用已勾选项，沿用 50 条、单格 500 字符和 32 KiB 的共同预算。不会加载下一页、调用插槽函数或发送原始对象。画布、SVG、操作栏和弹出层不作为卡片正文。独立表单按原有权限采集。严格只读容器仍需显式声明可读列表。
+
+### 自定义分组列表与搜索框
+
+在 TsContain 或 TsDialog 内，对使用原生标签渲染的分组列表，在模板上声明允许读取的展示文字。分组可跨普通布局、插槽和业务子组件，独立感知组件由自身负责。无需额外编写业务 Mixin。
+
+```vue
+<section :data-page-group="group.title">
+  <div v-for="entry in group.entries" :key="entry.id" data-page-item>
+    <span data-page-field="name" :data-page-label="$t('page.name')">{{ entry.name }}</span>
+    <span data-page-field="description" :data-page-label="$t('page.description')">{{ entry.description }}</span>
+  </div>
+</section>
+```
+
+- 也可用空的 `data-page-group`，在组内标题元素标记 `data-page-title`。每组作为一个带标题的卡片列表进入 `tables`，按字段键对齐列，缺失项留空，复用 50 行和 32 KiB 总预算。
+- 标记即授权。只标记可公开的可见短文本，避免在大段富文本、个人资料或含凭证的区域上标记。用 `data-page-ignore` 排除子树。只接受 Vue 模板中的声明，正文内动态插入的 HTML 不能声明新字段。
+- InputSearcher 提供当前非空输入作为只读参考，不能据此推断查询已提交。使用 `pageState.ignore` 或 `pageState.sensitive` 排除敏感查询。采集不触发搜索、翻页或加载更多。

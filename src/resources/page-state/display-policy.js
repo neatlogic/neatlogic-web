@@ -16,3 +16,10 @@ export function displayText(value) {
   if (/^[{[]|^<\w|\bBearer\s+|-----BEGIN |\b(?:token|password|secret|api[_-]?key)\b["']?\s*[:=]/i.test(text)) return '';
   return text;
 }
+
+// 卡片、声明式文本和搜索词统一排除明显的凭证、结构化报文和联系方式。
+export function safeDisplayText(value) {
+  const text = displayText(value);
+  if (/密码|密钥|令牌|口令|\b(?:password|passwd|token|secret|credential|api[_-]?key)\b|\S+@\S+\.\S+|\b1\d{10}\b|[\[{]\s*["']/i.test(text)) return '';
+  return text;
+}

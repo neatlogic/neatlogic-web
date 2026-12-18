@@ -985,3 +985,67 @@ test('滚动卡片与可写字段共存，刷新后按新列表采集', async ()
   assert.equal(next.tables[0].truncated,true);
   assert.doesNotMatch(JSON.stringify(next),/OLD|NEW50/);
 });
+
+// 使用目录、分组和服务卡片的真实模板，替换首次加载接口。
+test('服务目录采集收藏、目录路径、名称、描述、搜索词，并隔离查看更多弹窗', async () => {
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  const catalog = load('views/pages/process/catalog/catalog-overview.vue').default;
+  const group = load('views/pages/process/catalog/catalog/ServiceRoute.vue').default;
+  Vue.component('Row',box);
+  const TsRow = load('resources/components/TsRow/TsRow.vue').default;
+  const ServiceRoute = {...group,components:{...group.components,TsRow,Col:box},created() {
+    this.serviceChannel = {channelList:this.item.entries};
+  }};
+  await mount({
+    ...catalog,created:undefined,mounted:undefined,beforeDestroy:undefined,watch:{},props:{},
+    components:{...components,ServiceRoute,TsRow,Col:box,Cascader:box,Loading:box,NoData:box,
+      InputSearcher:load('resources/components/InputSearcher/InputSearcher.vue').default},
+    data:{...catalog.data.call(Vue.prototype),searchText:'测试',favoriteData:{channelList:[{name:'常用服务'}]},
+      calalogRoute:[{path:['事件'],uuid:'private-id',entries:[{name:'业务系统事件',desc:'<b>示例</b>'},{name:'普通服务'}]},
+        {path:['问题','排查'],entries:[{name:'风险排查'}]}]}
+  });
+  const read = async () => compactPage(await vm.$pageState.getState({activeOnly:true}));
+  const snapshot = await read();
+  assert.equal(snapshot.interactionMode,'readonly');
+  assert.deepEqual(snapshot.tables.map(t=>t.title),['page.collect','事件','问题 / 排查']);
+  assert.deepEqual(snapshot.tables[1].rows.map(r=>r.values),[['业务系统事件','示例'],['普通服务','-']]);
+  assert.equal(snapshot.forms[0].fields[0].value,'测试');
+  assert.equal(snapshot.forms[0].fields[0].writable,false);
+  assert.doesNotMatch(JSON.stringify(snapshot),/private-id|<b>/);
+  vm.modal = true;
+  vm.moreTitle = ['事件'];
+  vm.moreList = {channelList:[{name:'弹窗服务'}]};
+  await Vue.nextTick();
+  const dialog = await read();
+  assert.deepEqual(dialog.tables.map(t=>t.rows[0].values),[['弹窗服务']]);
+  assert.doesNotMatch(JSON.stringify(dialog),/常用服务|风险排查/);
+  vm.modal = false;
+  vm.searchText = 'token=PRIVATE';
+  vm.loadingShow = true;
+  assert.equal((await read()).status,'loading');
+  vm.loadingShow = false;
+  vm.calalogRoute = [];
+  assert.equal((await read()).forms,undefined);
+  assert.deepEqual((await read()).tables.map(t=>t.title),['page.collect']);
+});
+
+// 验证任意业务模板的标记，静态声明以外的内容不能进入协议。
+test('声明式列表只读取可见且授权的字段，并与可写表单共存', async () => {
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  await mount({data:{note:'draft',html:'<div data-page-item><span data-page-field="name">PRIVATE</span></div>'},
+    template:`<TsContain><div slot="content">
+      <TsFormInput v-model="note"/>
+      <div data-page-group>
+        <h3 data-page-title>设备</h3>
+        <div data-page-item><span data-page-field="name">A</span><span data-page-field="token">PRIVATE</span></div>
+        <div data-page-item v-show="false"><span data-page-field="name">PRIVATE</span></div>
+        <div data-page-item data-page-ignore><span data-page-field="name">PRIVATE</span></div>
+        <div v-html="html"></div>
+      </div>
+    </div></TsContain>`});
+  const snapshot = compactPage(await vm.$pageState.getState());
+  assert.equal(snapshot.interactionMode,'mixed');
+  assert.equal(snapshot.tables[0].title,'设备');
+  assert.deepEqual(snapshot.tables[0].rows,[{rowNumber:1,values:['A']}]);
+  assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE|token/);
+});

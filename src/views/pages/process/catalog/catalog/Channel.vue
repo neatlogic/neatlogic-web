@@ -8,7 +8,7 @@
         <i class="logo-icon" :class="seritem.icon ? seritem.icon : 'tsfont-ip-list'" :style="{'color': item.color}"></i>
       </div>
       <div class="content">
-        <div class="title">{{ seritem.name }}</div>
+        <div class="title" data-page-field="name" :data-page-label="$t('page.name')">{{ seritem.name }}</div>
         <Tooltip
           class="text"
           transfer
@@ -18,7 +18,12 @@
           :disabled="!seritem.desc"
         >
           <div slot="content" class="tooltip-content" v-html="seritem.desc ? removeHTMLTag(escape2Html(seritem.desc)) : ''"></div>
-          <div class="desc" v-html="seritem.desc ? removeHTMLTag(escape2Html(seritem.desc)) : '-'"></div>
+          <div
+            class="desc"
+            data-page-field="description"
+            :data-page-label="$t('page.description')"
+            v-html="seritem.desc ? removeHTMLTag(escape2Html(seritem.desc)) : '-'"
+          ></div>
         </Tooltip>
       </div>
     </div>

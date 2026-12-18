@@ -1,6 +1,6 @@
 import BaseStateMixin from './base-state-mixin.js';
 import {isVisible} from '../state-filter.js';
-import {displayText} from '../display-policy.js';
+import {safeDisplayText} from '../display-policy.js';
 import {visibleText} from '../visible-text.js';
 
 // 只允许展示区域，操作按钮、浮层和图形配置不属于卡片内容。
@@ -19,8 +19,7 @@ export default {
     // 只读可见插槽文字，凭证、结构化报文和联系方式不进入快照。
     nlPageGetCardText(el, ctx, state) {
       if (!el) return '';
-      const text = displayText(visibleText(el, ctx));
-      if (/密码|密钥|令牌|口令|\b(?:password|passwd|token|secret|credential|api[_-]?key)\b|\S+@\S+\.\S+|\b1\d{10}\b|[\[{]\s*["']/i.test(text)) return '';
+      const text = safeDisplayText(visibleText(el, ctx));
       const chars = Array.from(text);
       if (chars.length > 500) state.truncated = true;
       return chars.slice(0, 500).join('');

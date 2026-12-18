@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div :data-page-group="item.path && item.path.join(' / ')">
     <div class="block-top">
       <div class="title">
         <span
@@ -22,7 +22,12 @@
         <TsRow>
           <template v-slot>
             <div :class="serviceChannel.pageCount > 1 ? 'heightBlock' : ''">
-              <div v-for="(seritem, serindex) in serviceChannel.channelList" :key="serindex" @click="gotoWorkOrder(seritem)">
+              <div
+                v-for="(seritem, serindex) in serviceChannel.channelList"
+                :key="serindex"
+                data-page-item
+                @click="gotoWorkOrder(seritem)"
+              >
                 <Col span="6">
                   <channel
                     :item="seritem"
