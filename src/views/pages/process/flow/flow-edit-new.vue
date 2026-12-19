@@ -83,6 +83,7 @@
           <div style="height: calc(100% - 40px)">
             <FlowEditor
               ref="flowEditor"
+              :pageState="{graphId: 'processFlow', objectKey: processDraftUuid || processUuid, title: processName, loading: !isReady, getPanel: () => $refs.nodeSetting, getFields: () => allFormitemList}"
               :config="flowConfig"
               :strictMode="strictMode"
               :muted="true"

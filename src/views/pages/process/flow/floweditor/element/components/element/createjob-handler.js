@@ -7,7 +7,10 @@ import { isolationValid } from '@/views/pages/process/flow/floweditor/element/co
 import { nameValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/name-valid.js';
 import { notifyValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/notify-valid.js';
 
+import { createJobState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [createJobState],
   name: $t('term.process.createjob'),
   handler: 'createjob',
   type: 'process',

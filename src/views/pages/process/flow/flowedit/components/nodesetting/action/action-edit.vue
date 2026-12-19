@@ -1,5 +1,6 @@
 <template>
   <TsDialog
+    :pageState="{relatedGraph: 'processFlow'}"
     v-bind="actionTsDialog"
     :isShow="isShow"
     @on-close="close"

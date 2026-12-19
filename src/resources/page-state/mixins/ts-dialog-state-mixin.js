@@ -41,7 +41,8 @@ export default {
     nlPageGetSelfState(context) {
       if (!this.isShow || !isVisible(this.nlPageGetStateLayerElement(), context.visibility)) return null;
       if (process.env.NODE_ENV === 'development' && this.pageState?.loading) context.region.status = 'loading';
-      collectDeclaredGroups(this, this.$refs.dialogContent || this.$refs.slider, context);
+      if (process.env.NODE_ENV === 'development' && this.pageState?.relatedGraph) context.region.relatedGraph = this.pageState.relatedGraph;
+      else collectDeclaredGroups(this, this.$refs.dialogContent || this.$refs.slider, context);
       return { type: 'dialog', dialogType: this.type, title: this.hasHeader ? this.title : '', visible: true, active: false };
     }
   }

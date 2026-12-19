@@ -124,7 +124,15 @@ TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态
 - 表格可单独声明 `columns` 替代自动列规则。列名取最终显示表头，值取主表体可见文字。列表形式允许整列，对象形式如 `{ name: true, properties: ['region'] }`。聚合列在子项元素上用 `:data-page-field="property.key"` 标记，必须逐个授权，空数组表示关闭。用 `data-page-ignore` 排除额外装饰文字。隐藏内容、操作列和嵌套表格不采集。不要授权可能包含凭证或个人隐私的自由文本，列名过滤无法识别所有敏感正文。
 - 默认勾选优先，否则取当前页，含已展开的真实数据行。可声明 `parentKey`、`childCountKey`、`expandedKey` 和 `loadingKey`。主键仅用于本地匹配，行号取当前主表体位置，父行不在范围内时省略其引用。不会自动查询、刷新、展开或翻页。
 - 所有表格共享 50 行和 32 KiB UTF-8 JSON 预算，每格最多 500 个字符，按完整行截断。检查 `await window.$pageState.inspect()` 中的 `scope`、`loadedCount`、`selectedCount`、`includedCount`、`truncated` 及诊断。表格没有数据时允许返回空列表。
-- 用户在 AI_CHAT 打开页面感知并主动提问时采集一次。只读和概览轮次仅使用当前问题和快照，不装配工具、技能、检索或附件。实时回答和调试可见授权数据，含表格的历史回答只保存范围、数量及操作摘要。用户主动输入的问题仍按普通聊天保存。
+- 用户在 AI_CHAT 打开页面感知并主动提问时采集一次。只读和概览轮次可结合历史文字问答理解追问，当前事实以本轮最新快照为准，不装配业务工具、技能、检索或附件。页面工具仅按授权提供版本读取和详情读取。
+- 用户问题和完整分析回答按普通聊天保存，支持历史回放和后续追问。回答可能引用页面业务数据。授权快照和节点详情跟随会话保存和删除，按会话权限读取，即使原业务权限已收回。关闭感知停止新采集，仍可追问本会话的历史版本。调试正文仅供当轮使用，页面工具历史保留脱敏回执。已有数量摘要无法恢复为完整回答。
+
+### 历史版本和追问
+
+- 同一会话用 `run_id` 将页面消息绑定到原问题。模型回放时该问题前带 `{"pageVersion":"V1"}`，普通问题不添加版本。原始问题和检索改写不受影响。只有本轮实际采集的结构才带 `currentVersion`。
+- 独立表 `ai_chat_page_fingerprint` 按消息编号保存版本，只有实体行保存指纹。正文仍保存在 `ai_chat_message.context`。同一对象重现旧状态时复用原版本，`page_source_id` 直接指向保存正文的记录。例如 V1、V2、V1 对应三次提问和两份正文。版本号最大值与当前问题使用的版本可能不同。
+- 指纹只在同一会话内去重。不同会话即使指纹值相同，也分别保存正文。删除会话时，在同一事务内按会话范围清理全部索引和消息，删除根会话包含所属子会话。不要按指纹值跨会话删除。
+- 历史问题只携带版本引用。模型需要比较时通过 `read_version` 传入 `version` 获取结构，或传 `offset` 按创建顺序从新到旧查询目录，每页 10 个版本。读取旧详情要同时传对应版本和该版本的 `refs`。同一轮最多缓存两份已读取的正文。历史引用不得用于填表或触发浏览器操作。
 
 ### TsCard 卡片列表
 
@@ -148,3 +156,18 @@ TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态
 - 也可用空的 `data-page-group`，在组内标题元素标记 `data-page-title`。每组作为一个带标题的卡片列表进入 `tables`，按字段键对齐列，缺失项留空，复用 50 行和 32 KiB 总预算。
 - 标记即授权。只标记可公开的可见短文本，避免在大段富文本、个人资料或含凭证的区域上标记。用 `data-page-ignore` 排除子树。只接受 Vue 模板中的声明，正文内动态插入的 HTML 不能声明新字段。
 - InputSearcher 提供当前非空输入作为只读参考，不能据此推断查询已提交。使用 `pageState.ignore` 或 `pageState.sensitive` 排除敏感查询。采集不触发搜索、翻页或加载更多。
+
+## 混合页面与流程图
+
+- 顶层按类型组织，`forms`、`tables`、`graphs` 可同时存在，空分类省略。只有可写表单字段允许填写。公共组件优先提供能力，页面用 pageState 补充语义，特殊画布才扩展专属 Mixin。方法用 nlPage 前缀，禁止增加 watch、$watch、MutationObserver 或轮询。
+- 开发环境的流程编辑器通过 pageState.graphId 声明画布。提问时读取当前节点和有向连线，为节点分配图内编号；配置弹窗通过 pageState.relatedGraph 关联唯一画布，仅保留图。未确认的规则不进入详情，pendingChanges 提示用户存在草稿。
+- 节点定义在 nlPageStateMixins 中声明带 key 和 nlPageGetState 的投影。ElementStateFactory 按基础、类型、处理器组合，同名项由具体处理器覆盖。条件和脚本与其他节点采用相同协议。仅投影授权字段，不传原始配置、画布实例、身份凭证或业务主键，不执行脚本。
+- 提问请求中的 pageContext 保留结构、availableDetails 和本轮 ref。另传 pageDetails（ref 对应的全部已授权内容），单项 30 KiB、合计 1 MiB，超限拒绝保存。pageIdentity、pageNodeKeys 用 SHA-256 摘要关联页面和节点，不传原始主键。画布通过 pageState.objectKey 声明稳定对象标识，nlPageAddGraph 第三个参数传入 objectKey 与按节点顺序排列的 nodeKeys。模型先接收结构，再按需读取详情。浏览器内存保存独立详情副本，page_operation 的 read_details 每次按 1 至 16 个引用读取，不支持对象路径或额外查询。快照与每次详情回执各限 32 KiB，图结构超限时报错。表单联动不替换只读快照，结束、停止、切换路由或会话后释放详情。脚本可能包含业务数据，启用前请检查内容。
+- 新增分类时，在采集层和 compactPage 注册投影，在 AI 模块实现 IPageStateParser 并注册为 Spring 组件，由 PageStateParserFactory 按 key 发现。解析器校验结构、登记引用并生成无业务值的摘要。复用 read_details 无需新增动作。
+- 新操作实现 IPageAction，声明可用条件、参数、执行校验和回执校验，由 PageActionFactory 按 name 发现，并在浏览器端注册处理函数。重复标识启动时报错，未知分类或动作拒绝处理。
+
+### 聊天回答中的页面可视化
+
+需要可视化时，分类解析器通过 presentationHint() 声明输出格式。模型在正文中单独输出语言标记为 `page-view` 的代码块，内容为 `分类键:序号`，例如 `graphs:1`。序号从 1 开始，只能选择本轮中已采集的条目。
+
+前端在 AI 模块 `pages/topnav/aichat/message/page-views` 中按 key 注册解析器，prepare 只接收该类型的单条快照，返回可交给 TsMarkdownEditor 的 markdown。可选的 matches 用于兼容旧版文本，匹配不确定时保留原文。图由前端根据节点编号和有向边生成 Mermaid，禁止直接拼接未转义的页面标签。展示缓存随消息释放，不写入历史。

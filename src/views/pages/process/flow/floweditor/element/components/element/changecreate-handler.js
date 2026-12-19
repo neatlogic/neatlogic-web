@@ -6,7 +6,10 @@ import { assignValid } from '@/views/pages/process/flow/floweditor/element/compo
 import { isolationValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/isolation-valid.js';
 import { nameValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/name-valid.js';
 import { notifyValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/notify-valid.js';
+import { changeCreateState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [changeCreateState],
   name: $t('term.process.changecreate'),
   handler: 'changecreate',
   type: 'process',

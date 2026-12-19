@@ -1,6 +1,7 @@
 <template>
   <div>
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       type="modal"
       :isShow="true"
       :title="$t('term.process.configconditionpath')"

@@ -6,7 +6,10 @@ import { assignValid } from '@/views/pages/process/flow/floweditor/element/compo
 import { isolationValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/isolation-valid.js';
 import { nameValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/name-valid.js';
 import { notifyValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/notify-valid.js';
+import { ciSyncState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [ciSyncState],
   name: $t('term.process.cientitysync'),
   handler: 'cientitysync',
   type: 'process',

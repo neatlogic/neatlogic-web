@@ -1049,3 +1049,42 @@ test('声明式列表只读取可见且授权的字段，并与可写表单共�
   assert.deepEqual(snapshot.tables[0].rows,[{rowNumber:1,values:['A']}]);
   assert.doesNotMatch(JSON.stringify(snapshot),/PRIVATE|token/);
 });
+
+test('关联弹窗只读所属图，结构、授权详情和标识分别传递', async () => {
+  const rule = {amount: 1000};
+  const Canvas = {
+    mixins: [load('resources/page-state/mixins/base-state-mixin.js').default],
+    template: '<div/>',
+    methods: {
+      // 模拟已确认配置的嵌套对象。
+      nlPageGetSelfState(context) {
+        context.nlPageAddGraph(this.pageState.graphId, {
+          nodes: [{id: 'N1', name: this.pageState.graphId, details: {rule}}], edges: []
+        }, {objectKey: 'private-flow', nodeKeys: ['private-node']});
+        return null;
+      }
+    }
+  };
+  await mount({
+    components: {...components, CanvasTest: Canvas},
+    template: `<div><CanvasTest :pageState="{graphId:'first'}"/><CanvasTest :pageState="{graphId:'other'}"/>
+      <TsDialog :isShow="true" :pageState="{relatedGraph:'first'}" title="规则">
+        <TsFormInput name="draft" value="draft-secret"/>
+      </TsDialog></div>`
+  });
+  const details = new Map();
+  const identity = {graphs: [], nodes: new Map()};
+  const page = await vm.$pageState.getState({activeOnly: true, details, identity});
+  assert.deepEqual(identity.graphs, [['first', 'private-flow']]);
+  assert.deepEqual(identity.nodes.get('R1'), [['first', 'private-flow'], 'private-node']);
+  assert.doesNotMatch(JSON.stringify(page), /private-flow|private-node/);
+  assert.equal(page.interactionMode, 'readonly');
+  assert.equal(page.graphs.length, 1);
+  assert.equal(page.graphs[0].nodes[0].name, 'first');
+  assert.doesNotMatch(JSON.stringify(page), /1000|draft-secret|other/);
+  rule.amount = 5000;
+  assert.equal(details.get('R1').rule.amount, 1000);
+  const next = new Map();
+  await vm.$pageState.getState({activeOnly: true, details: next});
+  assert.equal(next.get('R1').rule.amount, 5000);
+});

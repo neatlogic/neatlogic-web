@@ -9,6 +9,7 @@
   </div>
 </template>
 <script>
+import FlowEditorStateMixin from './flow-editor-state-mixin.js';
 import { Graph, Shape } from '@antv/x6';
 import { Keyboard } from '@antv/x6-plugin-keyboard';
 import { Selection } from '@antv/x6-plugin-selection';
@@ -24,6 +25,7 @@ export default {
   components: {
     //TsFormSwitch: () => import('@/resources/plugins/TsForm/TsFormSwitch')
   },
+  mixins: [FlowEditorStateMixin],
   props: {
     mode: { type: String, default: 'graph' }, //graph|widget|template三种模式
     muted: { type: Boolean, default: false },

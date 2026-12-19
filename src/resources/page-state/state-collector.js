@@ -1,7 +1,9 @@
+import {projectGraphs} from './graph-state.js';
 import {readonlyPage} from './readonly-page.js';
 import { completeState, isVisible, stateText } from './state-filter.js';
 
 // 通过 $createDialog 创建的独立根实例不在路由树内，只在显示期间保存引用。
+const regionProjectors = [projectGraphs];
 const standaloneDialogs = new Set();
 const openDialogs = new Set();
 const layerListeners = new Set();
@@ -53,6 +55,11 @@ function createContext(warnings) {
     visibility: new WeakMap(),
     instanceIds: new WeakMap(),
     region: {tables: []},
+    // 只登记所在区域，选定活动层后再投影。
+    nlPageAddGraph(key, graph, identity) {
+      if (!this.region.graphs) this.region.graphs = [];
+      this.region.graphs.push({key, graph, identity});
+    },
     warn(code, name) {
       if (warnings) warnings.push(name ? { code, name } : { code });
     }
@@ -69,13 +76,14 @@ function visit(vm, context, result) {
   try {
     if (vm._inactive || vm._isDestroyed || vm._isBeingDestroyed || !isVisible(vm.$el, context.visibility)) return;
     if (vm.$options.pageStateProvider && vm.pageState?.ignore) return;
+    if (vm.pageState?.graphId && process.env.NODE_ENV !== 'development') return;
     const table = vm.$options.nlPageTable;
     if (table && vm.pageState?.sensitive) return;
     if (outerTable instanceof Set && vm.$options.pageStateProvider && !vm.nlPageGetStateLayerElement &&
       !outerTable.has(vm.$el.closest('td,.tscard-body'))) return;
     // 兼容原有严格只读容器，未声明的表格和工具栏控件不在原授权范围。
     if (context.readonly && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
-    if (context.readonly && !table && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
+    if (context.readonly && !table && !vm.pageState?.graphId && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
       vm.$children.forEach(child => visit(child, context, result));
       return;
     }
@@ -113,7 +121,7 @@ function visit(vm, context, result) {
       result.push(node);
     }
   } catch (error) {
-    if (vm.$options.nlPageTable) context.region.status = 'unavailable';
+    if (vm.$options.nlPageTable || vm.pageState?.graphId) context.region.status = 'unavailable';
     context.warn('collect-failed', vm.$options.name);
   } finally {
     context.readonly = parentMode;
@@ -195,6 +203,18 @@ export function collectPage(route, options = {}, warnings, targets) {
     page.children = options.activeOnly ? [active] : (page.children || []).concat(layers);
   }
   const region = context.layers[context.layers.length - 1]?.region || context.region;
+  // 关联弹窗只继承明确引用的只读图，不继承背景表单，草稿不进入字段通道。
+  if (region.relatedGraph) {
+    page.children = [layers[layers.length - 1]];
+    delete page.children[0].children;
+    region.tables = [];
+    delete region.headers;
+  }
+  for (const project of regionProjectors) {
+    const data = project(region, context.region, options.details, options.identity);
+    if (data.status) return {interactionMode: 'readonly', status: data.status};
+    Object.assign(page, data);
+  }
   if (region.status || region.tables.length) {
     region.tables.forEach(table => completeState(table, context));
     const snapshot = readonlyPage(page, region, region.tables);
@@ -207,6 +227,10 @@ export function collectPage(route, options = {}, warnings, targets) {
     if (region.headers?.length) page.headers = region.headers;
     if (region.title) page.title = region.title;
     if (region.description) page.description = region.description;
+  }
+  if (page.graphs) {
+    const writable = node => node.writable || node.children?.some(writable);
+    page.interactionMode = writable(page) ? 'mixed' : 'readonly';
   }
   return completeState(page, context);
 }

@@ -3,7 +3,10 @@ import ports from './base/port-config.js';
 import ViewUI from 'neatlogic-ui/iview/index.js';
 import { $t } from '@/resources/init.js';
 
+import { startState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [startState],
   name: $t('term.process.start'),
   type: 'start',
 

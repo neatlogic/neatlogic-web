@@ -1,6 +1,7 @@
 <template>
   <div>
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       type="modal"
       :isShow.sync="templateMadol"
       :title="$t('dialog.title.edittarget',{target: $t('page.template')})"

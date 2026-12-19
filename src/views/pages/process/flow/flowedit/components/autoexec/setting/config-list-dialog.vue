@@ -1,6 +1,7 @@
 <template>
   <div>
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       :title="$t('term.inspect.jobdetail')"
       :isShow="true"
       type="slider"

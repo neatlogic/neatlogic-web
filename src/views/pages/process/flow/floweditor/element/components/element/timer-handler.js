@@ -6,7 +6,10 @@ import { assignValid } from '@/views/pages/process/flow/floweditor/element/compo
 import { isolationValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/isolation-valid.js';
 import { nameValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/name-valid.js';
 
+import { timerState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [timerState],
   name: $t('term.process.timernode'),
   handler: 'timer',
   type: 'process',

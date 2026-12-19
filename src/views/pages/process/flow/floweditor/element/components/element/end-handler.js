@@ -3,7 +3,10 @@ import ports from './base/port-config.js';
 import ViewUI from 'neatlogic-ui/iview/index.js';
 import { $t } from '@/resources/init.js';
 
+import { endState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [endState],
   name: $t('term.process.end'),
   type: 'end',
   isVue: true, //需要声明是vue组件

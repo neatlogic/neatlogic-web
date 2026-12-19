@@ -7,7 +7,10 @@ import { isolationValid } from '@/views/pages/process/flow/floweditor/element/co
 import { nameValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/name-valid.js';
 import { notifyValid } from '@/views/pages/process/flow/floweditor/element/components/element/base/notify-valid.js';
 
+import { eventState } from '../../state/node-state.js';
+
 export default {
+  nlPageStateMixins: [eventState],
   name: $t('term.process.event'),
   handler: 'event',
   type: 'process',

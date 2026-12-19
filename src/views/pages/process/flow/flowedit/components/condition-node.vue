@@ -97,6 +97,7 @@
       </div>
     </div>
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       :isShow.sync="ruleModel"
       type="modal"
       width="692px"
@@ -272,6 +273,7 @@
 //条件
 import screenfull from '@/resources/assets/js/screenfull.js';
 import Items from '@/resources/components/FormItems';
+import { conditionPanelStateMixin } from '../../floweditor/element/state/condition-state.js';
 import nodemixin from './nodemixin.js';
 export default {
   name: '',
@@ -285,7 +287,7 @@ export default {
     FormTagSetting: () => import('@/views/pages/process/flow/flowedit/components/nodesetting/form-tag-setting.vue'), // 表单扩展数据标签
     ...Items
   },
-  mixins: [nodemixin],
+  mixins: [nodemixin, conditionPanelStateMixin],
   props: {},
   data() {
     let _this = this;

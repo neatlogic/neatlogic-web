@@ -1,6 +1,7 @@
 <template>
   <div>
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       :title="$t('term.process.notificationpolicysettings')"
       type="modal"
       width="medium"

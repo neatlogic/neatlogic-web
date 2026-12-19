@@ -1,6 +1,7 @@
 <template>
   <div class="deploy-notice-edit-dialog-box">
     <TsDialog
+      :pageState="{relatedGraph: 'processFlow'}"
       :title="$t('page.noticesetting')"
       type="modal"
       :isShow="showDialog"
