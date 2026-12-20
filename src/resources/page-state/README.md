@@ -170,4 +170,14 @@ TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态
 
 需要可视化时，分类解析器通过 presentationHint() 声明输出格式。模型在正文中单独输出语言标记为 `page-view` 的代码块，内容为 `分类键:序号`，例如 `graphs:1`。序号从 1 开始，只能选择本轮中已采集的条目。
 
+展示块首行定位快照，后续行由该分类的可选 `render(options)` 解析。流程图可按节点编号标色，例如
+
+```page-view
+graphs:1
+red:N3,N7
+orange:N5
+```
+
+支持 red、orange、green、blue。只接受当前图的节点编号，同一节点以第一条有效标注为准。省略颜色行时沿用默认样式。每个展示块独立渲染，标注不修改画布，也不允许传入任意 CSS 或 Mermaid 指令。
+
 前端在 AI 模块 `pages/topnav/aichat/message/page-views` 中按 key 注册解析器，prepare 只接收该类型的单条快照，返回可交给 TsMarkdownEditor 的 markdown。可选的 matches 用于兼容旧版文本，匹配不确定时保留原文。图由前端根据节点编号和有向边生成 Mermaid，禁止直接拼接未转义的页面标签。展示缓存随消息释放，不写入历史。
