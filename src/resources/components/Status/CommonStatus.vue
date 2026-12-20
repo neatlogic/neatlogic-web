@@ -27,10 +27,12 @@
   >{{ statusName }}</span>
 </template>
 <script>
+import {StatusStateMixin} from '@/resources/page-state/mixins/display-summary-state-mixin.js';
 export default {
   name: '',
   components: {},
   filters: {},
+  mixins: [StatusStateMixin],
   props: {
     border: {
       type: Boolean,

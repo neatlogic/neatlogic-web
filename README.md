@@ -4,6 +4,10 @@ neatlogic-web是neatlogic平台前端代码，所有子模块的前端代码都�
 
 neatlogic-web基于vue2.7.16，UI框架在iView4.x源码基础上经过调整。
 
+# 组件开发规范
+
+新增或扩展 Vue 组件时，同步完成[页面感知接入与验收](src/resources/page-state/README.md#新组件交付清单)。纯布局组件保持透明递归，已有能力优先复用。
+
 # 构建依赖
 vue/cli 5.x,webpack 5.x
 先全局安装vue/cli最新版

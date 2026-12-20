@@ -10,9 +10,11 @@
 </template>
 
 <script>
+import {DebounceSearchStateMixin} from '@/resources/page-state/mixins/input-searcher-state-mixin.js';
 export default {
   name: '',
   components: {},
+  mixins: [DebounceSearchStateMixin],
   props: {
     clearable: {
       type: Boolean,

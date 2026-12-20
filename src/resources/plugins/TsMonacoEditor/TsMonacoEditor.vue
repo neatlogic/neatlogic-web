@@ -37,6 +37,7 @@
 </template>
 
 <script>
+import {MonacoStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 import clipboard from '@/resources/directives/clipboard.js';
 import { configureMonacoWorker } from './monaco-loader.js';
@@ -45,7 +46,7 @@ export default {
   name: 'TsMonacoEditor',
   directives: { clipboard },
   tagComponent: 'TsForm',
-  mixins: [formMixins],
+  mixins: [formMixins, MonacoStateMixin],
   model: {
     prop: 'value',
     event: 'change'

@@ -35,12 +35,14 @@
 </template>
 
 <script>
+import {TreeStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 import NodeList from './NodeList.vue';
 export default {
   name: 'TsDragTreeTable',
   components: {
     NodeList: NodeList
   },
+  mixins: [TreeStateMixin],
   props: {
     draggable: { type: Boolean, default: true },
     currentPage: { type: Number, default: 1 },

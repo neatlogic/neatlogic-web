@@ -2,6 +2,25 @@
 
 页面入口等待一次 Vue 更新，从当前路由的业务实例读取快照。控件入口同步读取当前子树。快照只包含可序列化的语义数据，不监听输入、不持久化、不主动执行校验或发请求。异步选项或详情尚未返回时，只会读到当时的状态。
 
+## 新组件交付清单
+
+每次新增 Vue 组件，或扩展组件的展示、编辑能力时，在同一任务中完成以下检查。先检查现有子组件的快照，再决定需要补充的能力。
+
+| 组件职责 | 默认接入方式 | 参考实现 |
+| --- | --- | --- |
+| 布局、装饰、仅组合已有控件 | 保持透明递归，确认子组件状态仅出现一次。不要用返回 null 的 Mixin 包裹有效子树 | [递归采集](state-collector.js) |
+| 独立表单控件、选择器 | 复用字段基类，提供稳定标识、标签、值类型及只读状态。需要写入时复用组件现有事件和选项能力 | [字段基类](mixins/form/form-state-mixin.js)、[选择器](mixins/form/ts-form-select-state-mixin.js) |
+| 容器、弹窗、列表、卡片、搜索 | 在标准组件局部注册通用 Mixin。业务页面用声明补充字段、分组及可读范围 | [容器](mixins/ts-contain-state-mixin.js)、[表格](mixins/ts-table-state-mixin.js)、[卡片](mixins/ts-card-state-mixin.js) |
+| 流程图等复杂结构 | 先复用已有投影和工厂。新增节点按类型提供授权字段，声明无法表达时才单独适配 | [图快照](graph-state.js) |
+
+- [ ] **接入**　复用已有协议。新增通用 Mixin 放在 `mixins/` 或 `mixins/form/`，遵循 `*-state-mixin.js` 命名，组合 [BaseStateMixin](mixins/base-state-mixin.js) 或对应基类。方法使用 `nlPage` 前缀。禁止全局注入和在公共代码中判断业务路由。
+- [ ] **按需采集**　直接读取本次采集时的组件状态。新旧感知 Mixin 禁用 `watch`、`$watch`、MutationObserver 和轮询。采集不触发校验、网络请求、翻页、展开或保存。
+- [ ] **数据边界**　只返回当前活动层允许展示的字段。检查隐藏、加载中、未激活、只读、禁用和敏感状态，避免原始对象、完整 HTML 和凭据进入快照。只读信息和可编辑字段可共存，采集成功不代表允许写入。
+- [ ] **端到端检查**　在开发环境用 `await window.$pageState.inspect()` 检查组件树，更新数据或切换弹窗后再次采集。涉及 AI 时还要核对 `compactPage` 的最终投影。新增顶层类型时同步接入前后端解析工厂，按需添加展示解析器。
+- [ ] **回归**　有新增能力时在[状态测试](__tests__/page-state.test.cjs)或所属模块补充正反用例。验证原有绑定和事件、不可写状态及敏感信息过滤。交付说明采用了复用、声明、局部 Mixin 或透明透传中的哪种方式，并列出验证结果。
+
+在 `neatlogic-web` 目录运行 `node --test src/resources/page-state/__tests__/page-state.test.cjs`。
+
 ## 试用
 
 在开发服务登录拥有 `USER_MODIFY` 权限的账号，打开当前租户下的 `framework.html#/user-addview-test`。无菜单入口。可附加 `?uuid=用户UUID&key=user&readonly=true` 查看已有用户，切换到授权页签用 `key=auth`，`userId` 可补充账号初始值。
@@ -78,7 +97,26 @@ if (!more && exact.length === 1) {
 - 配置式 TsForm 使用对象键或数组项 name。独立字段建议提供 name 和国际化 label。复用静态 ref 作为表单名，循环实例需要显式稳定标识。临时标识只用于当前实例，不可跨挂载引用。
 - 字段配置或组件 prop 可使用 `pageState`。key 覆盖默认标识，description 提供国际化用途说明，ignore 排除子树，sensitive 禁止输出实际值，includeValue 显式开放非敏感基本类型值。标题、说明和标识使用固定语义，不能拼入账号、凭证等业务数据。自定义插槽从配置项读取值，不抓取正文。
 - 仅采集已挂载并显示的组件，隐藏步骤、未激活页签及禁用显示的弹窗不参与。只读和禁用字段保留并标明不可编辑。hasError 表示当前已有错误，不代表执行了完整校验。
-- 当前支持 TsContain、TsDialog、TsForm、TsFormItem、TsFormInput、TsFormSwitch、TsFormRadio、TsFormCheckbox、TsFormSelect、TsFormDatePicker、TsCodemirror、UserSelect 和用户管理 CommonAuth。未适配的控件不保证能提取状态。
+- TsContain、TsDialog 负责划分采集范围。TsForm、TsFormItem 组织字段。TsFormInput、TsFormSwitch、TsFormRadio、TsFormCheckbox、TsFormSelect、TsFormDatePicker、TsCodemirror、UserSelect 和用户管理 CommonAuth 沿用各自的能力声明。
+
+## 公共组件只读感知
+
+下列组件按需采集，复用已有 `forms` 和 `tables` 协议，不注册写入、候选查询或执行操作。默认页面可以和可写控件共存。显式 `mode: 'readonly'` 仍沿用严格列表授权规则，排除表单字段和搜索条件。
+
+| 接入方式 | 组件 | 提供给模型的信息 |
+| --- | --- | --- |
+| [展示字段](mixins/form/display-field-state-mixin.js) | TsFormTree、TsFormCascade、TsFormCascader、PoptipSelect | 当前选项名称或路径，多选按显示顺序提供名称数组。只读 `displayValue`，不发送原始选项、主键或展开面板 |
+| 展示字段 | TimeSelect、TsQuartz | 已回显的时间范围、定时规则文字。未命名的独立时间筛选器使用只读摘要 |
+| 展示字段 | TsCkeditor、TsMonacoEditor、TsMarkdownEditor、DslEditor | 默认只提供字段元数据和是否已填写。确认正文可共享后显式声明 `pageState.includeValue: true`，提供最多 500 字符的文本摘要。富文本只提取已渲染的文字 |
+| [简表](mixins/ts-simple-table-state-mixin.js) | TsSimpleTable | 复用 TsTable 列授权、行校验和可见单元格规则 |
+| [层级列表](mixins/display-list-state-mixin.js) | TsTree、TsDragTreeTable、TsZtree、ResourceTypeTree、TsUlList | 展示名称 `name`、父行号，按组件能力提供展开状态及高亮标记 `selected`。导航高亮不改变主表勾选范围。TsUlList 只读默认标题 |
+| 层级列表 | TsStepList | 标题 `title`、顺序、展开状态。展开正文沿用子组件自身的权限，跳过操作区 |
+| [展示摘要](mixins/display-summary-state-mixin.js) | CommonStatus、TsBreadcrumb、ReferenceSelect、ProcessTaskSearcher 的 condition-viewer | 独立显示的状态、路径、引用计数、已展示的查询标签。表格内由所在列统一控制 |
+| [搜索词](mixins/input-searcher-state-mixin.js) | InputSearcher、TsBebouchSearch | 非空输入，仅作当前输入参考，不触发搜索 |
+
+- 配置式表单提供 `name`，独立控件优先提供静态 `v-model` 或 `pageState.key`。TsFormHandler、FormItems 和纯布局继续由实际子控件提供状态。
+- 严格只读容器内可用 `<TsTree :pageState="{ readable: true, columns: ['name'] }" :nodeList="nodes" />` 显式授权。树和列表仅采集当前已渲染的可见分支，不触发加载、翻页或展开。所有列表共享页面行数和字节预算。
+- 自定义插槽可能包含业务敏感信息。使用 `data-page-ignore` 排除不应读取的局部内容，或在整个组件上声明 `pageState.ignore`。用户详情、附件正文、任意插槽、拓扑和表单设计画布不做通用全文采集。
 
 ## TsContain 独立控件
 
@@ -93,7 +131,7 @@ if (!more && exact.length === 1) {
 
 ## 自动感知表单和列表（开发环境）
 
-标准组件在公共 Mixin 中按需采集。业务页面先用 `pageState` 声明语义和允许读取的范围，特殊关系优先用字段名映射。只有画布、拓扑等无法通过现有组件及声明表达的结构才考虑专属 Mixin。公共代码不得依赖业务模块、路由或接口。沿用 `nlPage` 方法前缀，不增加 watch、$watch、MutationObserver 或轮询。后续接入搜索、树和页签也遵循这些规则。
+标准组件在公共 Mixin 中按需采集。业务页面先用 `pageState` 声明语义和允许读取的范围，特殊关系优先用字段名映射。只有画布、拓扑等无法通过现有组件及声明表达的结构才考虑专属 Mixin。公共代码不得依赖业务模块、路由或接口。沿用 `nlPage` 方法前缀，不增加 watch、$watch、MutationObserver 或轮询。后续接入其他组件也遵循这些规则。
 
 默认无需声明页面模式。打开页面感知后，聊天按当前路由和顶层弹窗重新采集。页面标题和弹窗标题分别保存在 `title` 和 `dialogTitle` 中。只采集已接入组件，不抓取整页正文。
 

@@ -23,3 +23,13 @@ export function safeDisplayText(value) {
   if (/密码|密钥|令牌|口令|\b(?:password|passwd|token|secret|credential|api[_-]?key)\b|\S+@\S+\.\S+|\b1\d{10}\b|[\[{]\s*["']/i.test(text)) return '';
   return text;
 }
+
+// 显式禁止读取的祖先同时约束内部的展示组件，包含直接调用子组件入口的场景。
+export function canReadDisplay(vm) {
+  if (process.env.NODE_ENV !== 'development' || vm.$el.closest('[data-page-ignore],[aria-hidden="true"]')) return false;
+  for (let parent = vm; parent; parent = parent.$parent) {
+    const policy = parent.pageState;
+    if (policy?.ignore || policy?.sensitive || policy?.loading || policy?.readable === false || policy?.includeValue === false) return false;
+  }
+  return true;
+}

@@ -28,11 +28,13 @@
 </template>
 
 <script>
+import {TreeStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 export default {
   name: 'TsTree',
   components: {
     NodeList: () => import('./NodeList.vue')
   },
+  mixins: [TreeStateMixin],
   provide() {
     return {
       dispatch: (event, ...args) => {

@@ -33,7 +33,7 @@ Vue.prototype.$utils = {
   isEmptyObj: value => !value || !Object.keys(value).length
 };
 const box = { render(h) { return h('div', this.$slots.default); } };
-for (const name of ['DatePicker', 'Button', 'Input', 'i-switch', 'Tooltip', 'Checkbox', 'CheckboxGroup', 'Dropdown', 'DropdownMenu', 'Tag', 'Tabs', 'TabPane', 'Divider', 'Radio', 'RadioGroup', 'Steps', 'Step', 'Poptip']) {
+for (const name of ['Loading', 'DatePicker', 'Button', 'Input', 'i-switch', 'Tooltip', 'Checkbox', 'CheckboxGroup', 'Dropdown', 'DropdownMenu', 'Tag', 'Tabs', 'TabPane', 'Divider', 'Radio', 'RadioGroup', 'Steps', 'Step', 'Poptip']) {
   Vue.component(name, box);
 }
 
@@ -61,6 +61,7 @@ function load(file) {
     }
     if (name.includes('v-custom-scrollbar')) return {};
     if (name === 'vuedraggable') return {props: ['tag'], render(h) { return h(this.tag || 'div', this.$slots.default); }};
+    if (name === './quartz.less') return {};
     if (name === 'vue-codemirror') return {codemirror: {render: box.render, methods: {refresh() {}}}};
     if (name.startsWith('codemirror/') || name === './codemirror.less' || name === '@/resources/directives/clipboard.js') return {};
     if (name === 'neatlogic-ui/iview/components/date-picker') return {...box, components: {DatePickerPanel: box}};
@@ -76,7 +77,7 @@ function load(file) {
     if (name === '@/resources/assets/js/util.js') return Vue.prototype.$utils;
     if (name === '@/resources/directives/v-click-outside-x.js') return { directive: {} };
     if (name.includes('scroll-hidden') || name.includes('TsResizeHandle')) return {};
-    if (name === './index.js' && filename.endsWith('TsForm.vue')) return components;
+    if (filename.endsWith('TsCkeditor.vue') && (name.startsWith('./js/') || name.endsWith('/img-viewer.js'))) return {};
     if (name.startsWith('@/')) return load(name.slice(2));
     if (name.startsWith('.')) return load(path.resolve(path.dirname(filename), name));
     return require(name);
@@ -86,11 +87,10 @@ function load(file) {
   cache.set(filename, output.exports);
   return output.exports;
 }
-for (const name of ['TsFormInput', 'TsFormSwitch', 'TsFormItem', 'TsFormRadio', 'TsFormCheckbox', 'TsFormSelect', 'TsFormDatePicker']) {
-  components[name] = load('resources/plugins/TsForm/' + name + '.vue').default;
-}
-components.TsCodemirror = load('resources/plugins/TsCodemirror/TsCodemirror.vue').default;
-components.UserSelect = load('resources/components/UserSelect/UserSelect.vue').default;
+// 从表单实际注册表加载全部控件，新控件也自动进入覆盖检查。
+const formControls = load('resources/plugins/TsForm/index.js').default;
+Object.assign(components, formControls);
+components.TsFormItem = load('resources/plugins/TsForm/TsFormItem.vue').default;
 components.TsForm = load('resources/plugins/TsForm/TsForm.vue').default;
 components.TsContain = load('resources/components/TsContain/TsContain.vue').default;
 components.TsDialog = load('resources/plugins/TsDialog/TsDialog.vue').default;
@@ -616,7 +616,7 @@ test('状态增强与页面对话 Mixin 不声明 Vue 监听', () => {
     page + 'common/common-auth-state-mixin.js', page + 'user-addview-test-state-mixin.js',
     'commercial-module/ai/pages/topnav/aichat/ai-page-chat-mixin.js'
   ];
-  for (const file of files) assert.doesNotMatch(fs.readFileSync(path.join(src, file), 'utf8'), /\bwatch\s*:|\$watch\s*\(/, file);
+  for (const file of files) assert.doesNotMatch(fs.readFileSync(path.join(src, file), 'utf8'), /\bwatch\s*:|\$watch\s*\(|\bMutationObserver\b|\bsetInterval\s*\(/, file);
 });
 
 // 弹窗重渲染不应循环触发通知，只有层级变化时才通知。
@@ -1087,4 +1087,248 @@ test('关联弹窗只读所属图，结构、授权详情和标识分别传递',
   const next = new Map();
   await vm.$pageState.getState({activeOnly: true, details: next});
   assert.equal(next.get('R1').rule.amount, 5000);
+});
+
+// 校验最终的聊天上下文，防止组件自身有状态但没有进入页面投影。
+async function readContext() {
+  const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+  const {state, warnings} = await vm.$pageState.inspect({activeOnly: true});
+  assert.deepEqual(warnings.filter(item => item.code === 'collect-failed'), []);
+  return compactPage(state);
+}
+
+test('TsForm 注册的每个控件均提供局部页面状态入口', () => {
+  assert.ok(Object.keys(formControls).length);
+  for (const [name, component] of Object.entries(formControls)) {
+    const options = Vue.extend(component).options;
+    assert.equal(options.pageStateProvider, true, name);
+    assert.equal(typeof options.methods.nlPageGetState, 'function', name);
+  }
+});
+
+test('表单树、两种级联和时间选择只传已选名称，重新采集读取最新状态且不可写', async () => {
+  const list = [{text:'一级',value:'private-a',children:[{text:'二级',value:'private-b'}]}];
+  await mount({
+    data: {list, choice:'private-a', range:{timeRange:'1',timeUnit:'week'}, items:[
+      {name:'category', type:'cascade', label:'分类', value:['private-b'], dataList:cloneDeep(list), readonly:true},
+      {name:'path', type:'cascader', label:'路径', value:['private-a','private-b'], dataList:cloneDeep(list), readonly:true}
+    ]},
+    template:`<TsContain><div slot="content">
+      <TsForm ref="details" :item-list="items"/>
+      <TsFormTree readonly v-model="choice" :dataList="list" :pageState="{writable:true, includeValue:true}"/>
+      <TimeSelect readonly v-model="range"/>
+      <TimeSelect readonly :value="range"/>
+      <TsQuartz name="schedule" showType="read" value="0 0 1 * * ?"/>
+      <TsFormTree readonly name="password" :value="choice" :dataList="[{text:'private-label', value:choice}]"/>
+    </div></TsContain>`
+  });
+  await Vue.nextTick();
+  const context = await readContext();
+  const fields = context.forms.flatMap(form => form.fields);
+  const values = Object.fromEntries(fields.map(field => [field.name,field.displayValue || field.value]));
+  assert.deepEqual(values.category,['一级 / 二级']);
+  assert.equal(values.path,'一级 / 二级');
+  assert.equal(values.choice,'一级');
+  assert.equal(values.range,'page.lastweek');
+  assert.equal(values.timeselect,'page.lastweek');
+  assert.ok(values.schedule);
+  assert.ok(fields.every(field => !field.writable && !field.capabilities.setValue));
+  assert.doesNotMatch(JSON.stringify(context),/private-/);
+  const form = context.forms.find(item => item.fields.some(f => f.name === 'choice'));
+  assert.equal((await vm.$pageState.fillForm(form.name,{choice:'private-b'})).ok,false);
+  assert.equal(vm.choice,'private-a');
+  vm.range = {timeRange:'1',timeUnit:'day'};
+  assert.equal((await readContext()).forms.flatMap(item => item.fields).find(f => f.name === 'range').displayValue,'page.lastday');
+});
+
+test('简表只读展示列与插槽，排除敏感列、操作和隐藏数据', async () => {
+  await mount({
+    components:{...components,TsSimpleTable:load('resources/components/TsSimpleTable/index.vue').default},
+    data:{rows:[{uuid:'private-key',name:'任务',status:'private-code',token:'private-token'}]},
+    template:`<TsContain><TsSimpleTable slot="content" :tbodyList="rows" :theadList="[{key:'name'},{key:'status'},{key:'token'},{key:'action'}]">
+      <template #status>完成<span v-show="false">private-hidden</span></template>
+      <template #action>private-action</template>
+    </TsSimpleTable></TsContain>`
+  });
+  const page = await readContext();
+  assert.equal(page.interactionMode,'readonly');
+  assert.deepEqual(page.tables[0].rows[0].values,['任务','完成']);
+  assert.doesNotMatch(JSON.stringify(page),/private-/);
+});
+
+test('两种拖动树只读已展开的节点标题，保留父子行号并隔离操作区', async () => {
+  // 将递归异步组件替换为同一文件的同步加载，保留真实模板和插槽。
+  const trees = {};
+  for (const name of ['TsTree','TsDragTreeTable']) {
+    const dir = 'resources/components/' + name + '/';
+    const nodes = load(dir + 'NodeList.vue').default;
+    nodes.components.NodeList = nodes;
+    trees[name] = {...load(dir + name + '.vue').default, components:{NodeList:nodes}};
+  }
+  await mount({
+    components:{...components,...trees},
+    data:{items:[{name:'根节点',id:'private-id',expand:true,children:[{name:'子节点',id:'private-child',isLeaf:true,children:[]}]}]},
+    template:`<TsContain><div slot="content">
+      <TsTree :nodeList="items" :treeDepth="2"><template #right>private-action</template></TsTree>
+      <TsDragTreeTable :tbodyList="items" :treeDepth="2" :theadList="[{key:'name', title:'名称'}]"/>
+    </div></TsContain>`
+  });
+  const page = await readContext();
+  assert.equal(page.tables.length,2);
+  for (const table of page.tables) {
+    assert.deepEqual(table.rows.map(row=>row.values[0]),['根节点','子节点']);
+    assert.equal(table.rows[1].parentRowNumber,1);
+    assert.equal(table.rows[0].expanded,true);
+  }
+  assert.doesNotMatch(JSON.stringify(page),/private-/);
+  vm.items[0].expand = false;
+  const next = await readContext();
+  assert.deepEqual(next.tables.map(t=>t.loadedCount),[1,1]);
+  assert.doesNotMatch(JSON.stringify(next),/子节点/);
+});
+
+test('步骤只读标题与展开状态，展开正文仍支持原有表单，收起后不再采集', async () => {
+  await mount({
+    components:{...components,TsStepList:load('resources/components/TsStepList/TsStepList.vue').default},
+    data:{active:1, note:'原值'},
+    template:`<TsContain><TsStepList slot="content" v-model="active" :itemList="[{id:1}]">
+      <template #header>登记</template><template #actions>private-command</template>
+      <template #content><TsFormInput v-model="note"/></template>
+    </TsStepList></TsContain>`
+  });
+  const first = await readContext();
+  assert.deepEqual(first.tables[0].rows[0],{rowNumber:1,values:['登记'],expanded:true});
+  assert.doesNotMatch(JSON.stringify(first),/private-command/);
+  assert.equal(first.forms[0].fields[0].value,'原值');
+  vm.active = null;
+  const next = await readContext();
+  assert.equal(next.tables[0].rows[0].expanded,false);
+  assert.equal(next.forms,undefined);
+});
+
+test('列表高亮不扩大范围，资源树和 zTree 只读取渲染出的标题与父行号', async () => {
+  const {ZtreeStateMixin, ResourceTreeStateMixin} = load('resources/page-state/mixins/display-list-state-mixin.js');
+  await mount({
+    components:{
+      ...components,
+      TsUlList:load('resources/components/TsUlList/TsUlList.vue').default,
+      ZtreeView:{mixins:[ZtreeStateMixin],template:`<ul><li treenode><a class="curSelectedNode"><span class="node_name">区域</span></a>
+        <ul><li treenode><a><span class="node_name">子项</span></a></li></ul>
+        <ul hidden><li treenode><a><span class="node_name">private-hidden</span></a></li></ul></li></ul>`},
+      ResourceView:{mixins:[ResourceTreeStateMixin],template:`<div><div class="common-resource-type-tree-main">
+        <ul class="ivu-tree-children"><li><span class="ivu-tree-title ivu-tree-title-selected">设备</span></li></ul>
+      </div></div>`}
+    },
+    data:{list:[{id:'private-id',name:'分组'},{id:2,name:'13712345678'}], loading:false},
+    template:`<TsContain><div slot="content">
+      <TsUlList :dataList="list" value="private-id"/>
+      <ZtreeView :pageState="{loading}"/><ResourceView/><ResourceView :pageState="{columns:[]}"/>
+    </div></TsContain>`
+  });
+  const page = await readContext();
+  assert.deepEqual(page.tables.map(t => t.rows[0].values),[['分组','page.yes'],['区域','page.yes'],['设备','page.yes']]);
+  assert.equal(page.tables[1].rows[1].parentRowNumber,1);
+  assert.doesNotMatch(JSON.stringify(page),/private-|13712345678/);
+  vm.loading = true;
+  assert.equal((await readContext()).status,'loading');
+});
+
+test('状态、面包屑、工单查询标签、引用计数和选择器只传显示值，排除隐藏内容与重复表格标签', async () => {
+  await mount({
+    components:{
+      ...components,
+      CommonStatus:load('resources/components/Status/CommonStatus.vue').default,
+      TsBreadcrumb:load('resources/components/TsBreadcrumb/TsBreadcrumb.vue').default,
+      ConditionViewer:load('resources/components/ProcessTaskSearcher/condition-viewer.vue').default,
+      ReferenceSelect:load('resources/components/ReferenceSelect/ReferenceSelect.vue').default,
+      PoptipSelect:load('resources/components/PoptipSelect/PoptipSelect.vue').default,
+      TsSimpleTable:load('resources/components/TsSimpleTable/index.vue').default,
+      DebounceSearch:load('resources/components/TsBebouchSearch/TsBebouchSearch.vue').default
+    },
+    template:`<TsContain><div slot="content">
+      <CommonStatus statusName="已完成"/><CommonStatus statusName="private-hidden" v-show="false"/>
+      <TsBreadcrumb :pathList="[{text:'父级',path:'private-url'},{text:'子级'}]"/>
+      <ConditionViewer :conditionList="[{}]" :workcenterConditionData="{conditionGroupList:[{conditionList:[{label:'类型',text:'事件',value:'private-id'}]}]}"/>
+      <ReferenceSelect title="关联" :referenceCount="2"/>
+      <PoptipSelect name="choice" value="private-key" :list="[{text:'项目',value:'private-key'}]" disabled/>
+      <DebounceSearch ref="search"/>
+      <TsSimpleTable :tbodyList="[{}]" :theadList="[{key:'status'}]"><template #status><CommonStatus statusName="进行中"/></template></TsSimpleTable>
+    </div></TsContain>`
+  });
+  const input = document.createElement('input');
+  input.value = '关键字';
+  vm.$refs.search.$el.appendChild(input);
+  const page = await readContext();
+  assert.equal(page.interactionMode,'readonly');
+  const fields = page.forms.flatMap(form => form.fields);
+  const values = Object.fromEntries(fields.map(f=>[f.name,f.displayValue || f.value]));
+  assert.deepEqual(values,{choice:'项目',status:'已完成',path:'父级 / 子级',conditions:'类型：事件',references:'关联 2',keyword:'关键字'});
+  assert.deepEqual(page.tables[0].rows[0].values,['进行中']);
+  assert.doesNotMatch(JSON.stringify(page),/private-/);
+  assert.equal(vm.$refs.search.timeout,null);
+  input.hidden = true;
+  assert.doesNotMatch(JSON.stringify(await readContext()),/关键字/);
+});
+
+test('编辑器默认只描述填写状态，正文须明确授权，富文本不发送 HTML、隐藏内容或凭据', async () => {
+  global.BASELANGUAGES = 'zh';
+  global.BASEURLPREFIX = '';
+  const mixins = load('resources/page-state/mixins/form/display-field-state-mixin.js');
+  let reads = 0;
+  // 使用第三方编辑器的展示替身，验证授权前不会调用正文读取方法。
+  const editor = mixin => ({
+    mixins:[mixin], props:['value'], data() { return {currentValue:this.value, valueLocal:this.value}; },
+    methods:{getMarkdown() { reads++; return this.value; }},
+    template:'<div><div class="ck-editor__editable"><b>摘要</b><i hidden>private-hidden</i></div></div>'
+  });
+  await mount({
+    components:{...components, MdView:editor(mixins.MarkdownStateMixin), CodeView:editor(mixins.MonacoStateMixin),
+      DslView:editor(mixins.DslStateMixin)},
+    data:{allow:false},
+    template:`<TsContain><div slot="content">
+      <MdView name="note" value="标题" :pageState="{includeValue:allow}"/>
+      <CodeView name="script" value="private-code"/>
+      <CodeView name="example" value="return true" :pageState="{includeValue:true,writable:true}"/>
+      <TsCkeditor readonly name="rich" value="&lt;b&gt;摘要&lt;/b&gt;&lt;i hidden&gt;private-html&lt;/i&gt;" :pageState="{includeValue:true}"/>
+      <DslView name="query" value="password=private-value" :pageState="{includeValue:true}"/>
+      <MdView name="other" value="private-data" :pageState="{includeValue:true,sensitive:true}"/>
+    </div></TsContain>`
+  });
+  const initial = await readContext();
+  assert.doesNotMatch(JSON.stringify(initial),/private-|标题/);
+  assert.equal(reads,0);
+  vm.allow = true;
+  const page = await readContext();
+  const fields = page.forms[0].fields;
+  assert.equal(reads,1);
+  assert.equal(fields.find(f=>f.name === 'note').displayValue,'标题');
+  assert.equal(fields.find(f=>f.name === 'script').filled,true);
+  assert.equal(fields.find(f=>f.name === 'example').displayValue,'return true');
+  assert.equal(fields.find(f=>f.name === 'rich').displayValue,'摘要');
+  assert.ok(fields.every(f=>!f.writable));
+  assert.doesNotMatch(JSON.stringify(page),/private-|<b>/);
+});
+
+test('严格只读容器只采集明确授权的列表，过滤敏感分支并共享整页行数预算', async () => {
+  const TsStepList = load('resources/components/TsStepList/TsStepList.vue').default;
+  const items = Array.from({length:52}, (_, id) => ({id, name:'步骤' + id}));
+  await mount({
+    components:{...components, TsStepList},
+    data:{items},
+    template:`<TsContain :pageState="{mode:'readonly'}"><div slot="content">
+      <TsStepList :itemList="items"><template #header>private-other</template></TsStepList>
+      <TsStepList :itemList="items" :pageState="{readable:true, columns:['title']}">
+        <template #header="{item}">{{ item.name }}<span data-page-ignore>private-hidden</span></template>
+      </TsStepList>
+      <TsFormInput name="note" value="private-note"/>
+    </div></TsContain>`
+  });
+  const page = await readContext();
+  assert.equal(page.tables.length,1);
+  const [table] = page.tables;
+  assert.equal(table.loadedCount,52);
+  assert.equal(table.includedCount,50);
+  assert.equal(table.truncated,true);
+  assert.equal(table.rows[49].values[0],'步骤49');
+  assert.doesNotMatch(JSON.stringify(page),/private-|步骤50/);
 });

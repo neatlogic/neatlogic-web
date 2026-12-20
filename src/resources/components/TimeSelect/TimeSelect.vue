@@ -71,6 +71,7 @@
   </div>
 </template>
 <script>
+import {TimeSelectStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 import TsFormDatePicker from '@/resources/plugins/TsForm/TsFormDatePicker.vue';
 import TransferDom from '@/resources/directives/transfer-dom.js';
@@ -80,7 +81,7 @@ export default {
   name: 'TimeSelect',
   components: { TsFormDatePicker },
   directives: { TransferDom, ClickOutside },
-  mixins: [formScrollMixins, formMixins],
+  mixins: [formScrollMixins, formMixins, TimeSelectStateMixin],
   tagComponent: 'TsForm',
   model: {
     prop: 'value',

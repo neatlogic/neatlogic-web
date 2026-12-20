@@ -12,9 +12,11 @@
   </ul>
 </template>
 <script>
+import {BreadcrumbStateMixin} from '@/resources/page-state/mixins/display-summary-state-mixin.js';
 export default {
   name: 'TsBreadcrumb',
   components: {},
+  mixins: [BreadcrumbStateMixin],
   props: {
     pathList: {
       //{type , path, text , icon, beforeGoto}  type(router | href | blank)

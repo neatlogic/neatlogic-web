@@ -40,6 +40,7 @@
   </div>
 </template>
 <script>
+import {QuartzStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import './quartz.less';
 import formMixins from '@/resources/mixins/formMixins.js';
 import Setting from './quartz-setting';
@@ -47,7 +48,7 @@ import Setting from './quartz-setting';
 export default {
   name: 'TsQuartz',
   components: {},
-  mixins: [formMixins],
+  mixins: [formMixins, QuartzStateMixin],
   model: {
     prop: 'value',
     event: 'change'

@@ -70,11 +70,13 @@
   </div>
 </template>
 <script>
+import {ConditionTagsStateMixin} from '@/resources/page-state/mixins/display-summary-state-mixin.js';
 export default {
   name: '',
   components: {
     // SearchInputer:()=>import('./search-inputer.vue')
   },
+  mixins: [ConditionTagsStateMixin],
   props: {
     readonly: { type: Boolean, default: false },
     conditionList: { type: Array },

@@ -41,6 +41,7 @@
   </div>
 </template>
 <script>
+import {CkeditorStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import imgViewer from '@/resources/directives/img-viewer.js';
 import './js/translations/zh-cn';
 import './js/translations/en-gb'; // 英文-英国
@@ -55,7 +56,7 @@ export default {
     ckeditor: CKEditor
   },
   directives: { imgViewer },
-  mixins: [formMixins],
+  mixins: [formMixins, CkeditorStateMixin],
   model: {
     prop: 'value',
     event: 'change'

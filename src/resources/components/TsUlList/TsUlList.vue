@@ -91,10 +91,12 @@
   </div>
 </template>
 <script>
+import {UlListStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 import LiItem from './li-item';
 export default {
   name: 'TsUlList',
   components: { LiItem },
+  mixins: [UlListStateMixin],
   props: {
     height: { type: Number, default: 500 }, //如果分页方式是scroll，则需要给出height
     pager: { type: String, default: 'button' }, //分页方式：button或scroll

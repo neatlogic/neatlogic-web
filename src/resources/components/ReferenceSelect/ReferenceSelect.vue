@@ -65,6 +65,7 @@
   </div>
 </template>
 <script>
+import {ReferenceStateMixin} from '@/resources/page-state/mixins/display-summary-state-mixin.js';
 import { directive as ClickOutside } from '@/resources/directives/v-click-outside-x.js';
 export default {
   name: 'ReferenceSelect',
@@ -73,6 +74,7 @@ export default {
   },
   directives: { ClickOutside },
   filters: {},
+  mixins: [ReferenceStateMixin],
   props: {
     title: {
       type: String,

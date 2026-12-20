@@ -3,11 +3,13 @@
 </template>
 
 <script>
+import {ZtreeStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 import '@/resources/assets/js/jquery-1.11.1.js';
 import '@/resources/plugins/TsZtree/js/jquery.ztree.all.js';
 export default {
   name: 'TsZtree',
   components: {},
+  mixins: [ZtreeStateMixin],
   props: {
     nodes: { type: Array },
     url: { type: String },

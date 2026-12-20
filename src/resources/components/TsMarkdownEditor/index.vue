@@ -9,6 +9,7 @@
 </template>
 
 <script>
+import {MarkdownStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import Cherry from 'cherry-markdown';
 import katex from 'katex';
 import mermaid from 'mermaid';
@@ -112,6 +113,7 @@ const ensureMermaidExternal = () => {
 };
 export default {
   name: 'TsMarkdownEditor',
+  mixins: [MarkdownStateMixin],
   props: {
     value: {
       type: String,

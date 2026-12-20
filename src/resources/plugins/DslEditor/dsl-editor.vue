@@ -58,6 +58,7 @@
   </div>
 </template>
 <script>
+import {DslStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import antlr4 from 'antlr4';
 import CmdbDSLLexer from './parser/ErrorLexer';
 import CmdbDSLParser from './parser/CmdbDSLParser';
@@ -68,6 +69,7 @@ export default {
   components: {
     DslExpression: () => import('@/resources/plugins/DslEditor/dsl-expression.vue')
   },
+  mixins: [DslStateMixin],
   props: {
     value: { type: String },
     suggestList: { type: Array }

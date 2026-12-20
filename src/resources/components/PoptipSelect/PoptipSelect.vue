@@ -72,6 +72,7 @@
   </div>
 </template>
 <script>
+import {PoptipSelectStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import { directive as ClickOutside } from '@/resources/directives/v-click-outside-x.js';
 export default {
   name: 'PoptipSelect',
@@ -79,6 +80,7 @@ export default {
   components: {
   },
   filters: {},
+  mixins: [PoptipSelectStateMixin],
   model: {
     prop: 'value',
     event: 'change'

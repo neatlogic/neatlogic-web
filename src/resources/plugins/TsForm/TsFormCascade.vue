@@ -126,6 +126,7 @@
 </template>
 
 <script>
+import {CascadeStateMixin} from '@/resources/page-state/mixins/form/display-field-state-mixin.js';
 import formMixins from '@/resources/mixins/formMixins.js';
 import formScrollMixins from '@/resources/mixins/formScrollMixins.js';
 import { directive as ClickOutside } from '../../directives/v-click-outside-x.js';
@@ -134,7 +135,7 @@ export default {
   name: 'TsFormCascade',
   tagComponent: 'TsForm',
   directives: { ClickOutside },
-  mixins: [formMixins, formScrollMixins],
+  mixins: [formMixins, formScrollMixins, CascadeStateMixin],
   model: {
     prop: 'value',
     event: 'change'

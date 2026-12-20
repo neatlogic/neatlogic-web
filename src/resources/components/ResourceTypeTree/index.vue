@@ -25,6 +25,7 @@
 </template>
 
 <script>
+import {ResourceTreeStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 const isEmptyValue = value => value === null || value === undefined || value === '';
 const normalizeValue = value => (isEmptyValue(value) ? null : value);
 const getValueKey = value => (isEmptyValue(value) ? '' : String(value));
@@ -34,6 +35,7 @@ export default {
   components: {
     TsFormTree: () => import('@/resources/plugins/TsForm/TsFormTree')
   },
+  mixins: [ResourceTreeStateMixin],
   model: {
     prop: 'value',
     event: 'input'

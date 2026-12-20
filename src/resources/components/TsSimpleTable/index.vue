@@ -47,9 +47,11 @@
   </div>
 </template>
 <script>
+import TsSimpleTableStateMixin from '@/resources/page-state/mixins/ts-simple-table-state-mixin.js';
 export default {
   name: 'TsSimpleTable',
   components: {},
+  mixins: [TsSimpleTableStateMixin],
   props: {
     rowNum: [Number, String], //总个数
     currentPage: { type: Number }, //当前第几页

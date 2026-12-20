@@ -65,6 +65,7 @@
   </component>
 </template>
 <script>
+import {StepListStateMixin} from '@/resources/page-state/mixins/display-list-state-mixin.js';
 /** 支持按字段或回调取键，便于未保存的列表项使用临时键。 */
 function getKey(item, itemKey) {
   return typeof itemKey === 'function' ? itemKey(item) : item[itemKey];
@@ -75,6 +76,7 @@ export default {
   components: {
     Draggable: () => import('vuedraggable')
   },
+  mixins: [StepListStateMixin],
   props: {
     canDrag: Boolean,
     dragOptions: { type: Array, default: () => [] },

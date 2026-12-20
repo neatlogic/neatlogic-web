@@ -10,10 +10,19 @@ export default {
   // 普通表格仍由采集器透明穿透，不改变编辑表格的字段层级。
   nlPageTable: true,
   methods: {
+    // 表格变体可替换表头和主表体来源，列授权、行校验及分页投影保持一致。
+    nlPageGetColumnList() {
+      return this.showThList;
+    },
+    // 拖动表体使用实际绑定的列表，防止排序期间按旧顺序取值。
+    nlPageGetBody() {
+      const body = this.$refs.tbodyRef;
+      return {element: body?.$el, list: body?.list};
+    },
     // 先按真实展示列确定位置，再取授权交集，避免隐藏列造成错位。
     nlPageGetVisibleColumns(editors = false) {
       const policy = this.pageState?.columns;
-      return this.showThList.map(({key, title, type, pageState}, index) => {
+      return this.nlPageGetColumnList().map(({key, title, type, pageState}, index) => {
         const rule = Array.isArray(policy) ? policy.includes(key) : policy?.[key];
         const label = stateText(title) || stateText(key);
         // 自带表单语义的控件允许位于未知列，但不能绕过列级排除和显式授权。
@@ -25,7 +34,7 @@ export default {
     },
     // 无可读数据时仅提供非敏感的显示标题，不泄露后台字段名。
     nlPageGetHeaders() {
-      return this.showThList.filter(col => !excluded.has(col.key) && !col.pageState?.ignore &&
+      return this.nlPageGetColumnList().filter(col => !excluded.has(col.key) && !col.pageState?.ignore &&
         !col.pageState?.sensitive && !sensitive.test(col.key + ' ' + col.title))
         .map(col => stateText(col.title).slice(0, 128)).filter(Boolean).slice(0, 50);
     },
@@ -36,10 +45,10 @@ export default {
     },
     // 只解析主表体直接数据行，固定表头和展开辅助行不参与映射。
     nlPageGetDisplayRows(ctx, selected) {
-      const body = this.$refs.tbodyRef;
       if (!this.tbodyList.length) return [];
-      const rows = Array.from(body?.$el?.rows || []).filter(row => !row.classList.contains('folder-tr'));
-      if (rows.length !== this.tbodyList.length || body.list.length !== rows.length) {
+      const body = this.nlPageGetBody();
+      const rows = Array.from(body.element?.rows || []).filter(row => !row.classList.contains('folder-tr'));
+      if (rows.length !== this.tbodyList.length || body.list?.length !== rows.length) {
         ctx.warn('table-row-mismatch');
         return null;
       }
@@ -50,7 +59,7 @@ export default {
         const key = this.keyName ? item[this.keyName] : index;
         if (selected.size && (key == null || !selected.has(key))) return;
         const cells = Array.from(row.cells).filter(cell => cell.tagName === 'TD').slice(offset);
-        if (item !== this.tbodyList[index] || cells.length !== this.showThList.length || cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) {
+        if (item !== this.tbodyList[index] || cells.length !== this.nlPageGetColumnList().length || cells.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1)) {
           ctx.warn('table-cell-mismatch');
           return;
         }

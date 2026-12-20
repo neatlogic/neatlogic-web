@@ -36,7 +36,9 @@ function standaloneField(field, ctx) {
 // 仅开发环境对可定位的表单和容器字段开放默认读写。
 function defaultAccess(field, standalone, reading = false) {
   if (process.env.NODE_ENV !== 'development' || !field.$parent || (!reading && (field.disabled || field.readonly))) return false;
-  if (!standalone && !field.name && !field.$attrs?.name && !field.pageState?.key) return false;
+  // 配置式表单通过 render 的 props 传入名称，未声明 name 属性的组件仅可据此读取。
+  const name = field.name || field.$attrs?.name || field.pageState?.key || (reading && field.$vnode?.data?.props?.name);
+  if (!standalone && !name) return false;
   for (let vm = field.$parent; vm; vm = vm.$parent) {
     if ((!reading && (vm.disabled || vm.readonly)) || vm.pageState?.includeValue === false) return false;
     if (vm.nlPageGetSlotFieldState || (standalone && vm.nlPageDescribeStandalone)) return true;

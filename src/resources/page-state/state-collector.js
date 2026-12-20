@@ -73,6 +73,7 @@ function visit(vm, context, result) {
   const parentMode = context.readonly;
   const region = context.region;
   const outerTable = context.inTable;
+  const outerContent = context.contentSelector;
   try {
     if (vm._inactive || vm._isDestroyed || vm._isBeingDestroyed || !isVisible(vm.$el, context.visibility)) return;
     if (vm.$options.pageStateProvider && vm.pageState?.ignore) return;
@@ -80,7 +81,11 @@ function visit(vm, context, result) {
     const table = vm.$options.nlPageTable;
     if (table && vm.pageState?.sensitive) return;
     if (outerTable instanceof Set && vm.$options.pageStateProvider && !vm.nlPageGetStateLayerElement &&
-      !outerTable.has(vm.$el.closest('td,.tscard-body'))) return;
+      !outerTable.has(vm.$el.closest('td,.tscard-body'))) {
+      // 列表可声明独立正文区域，只有本轮登记的元素才能作为嵌套表单或列表的入口。
+      if (!outerContent || !outerTable.has(vm.$el.closest(outerContent))) return;
+      context.inTable = false;
+    }
     // 兼容原有严格只读容器，未声明的表格和工具栏控件不在原授权范围。
     if (context.readonly && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
     if (context.readonly && !table && !vm.pageState?.graphId && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
@@ -97,8 +102,10 @@ function visit(vm, context, result) {
       context.inTable = false;
     }
     if (table) {
+      const nested = !!context.inTable;
       context.inTable = new Set();
-      if (!outerTable) {
+      context.contentSelector = vm.$options.nlPageContentSelector;
+      if (!nested) {
         const state = vm.nlPageGetState(context);
         if (state) {
           context.region.tables.push(state);
@@ -126,6 +133,7 @@ function visit(vm, context, result) {
   } finally {
     context.readonly = parentMode;
     context.inTable = outerTable;
+    context.contentSelector = outerContent;
     context.region = region;
   }
 }
