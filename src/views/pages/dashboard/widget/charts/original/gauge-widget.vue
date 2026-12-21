@@ -72,8 +72,9 @@ export default {
         this.plot.render();
       }
     },
+    // 刷新与首次绘制使用同一比例，图表未挂载时由首次绘制接收数据。
     changeData() {
-      this.plot.finalData(this.customData);
+      if (this.plot) this.plot.changeData(this.finalData);
     }
   },
   filter: {},

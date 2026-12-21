@@ -5,7 +5,7 @@ import {sensitive, visibleText} from './visible-text.js';
 // 用已渲染的 Vue 节点确认声明来源，避免 v-html 正文伪造分组、字段或授权标记。
 export function collectDeclaredGroups(vm, root, ctx) {
   const config = vm.pageState || {};
-  if (process.env.NODE_ENV !== 'development' || config.ignore || config.sensitive || config.readable === false ||
+  if (config.ignore || config.sensitive || config.readable === false ||
     ctx.region.status || ctx.inTable || !root || (!root.matches('[data-page-group]') && !root.querySelector('[data-page-group]'))) return;
   const groups = [];
   // 穿透布局和插槽，但不跨入独立感知组件、隐藏区域或其他弹窗。

@@ -136,6 +136,7 @@
   </TsForm>
 </template>
 <script>
+import { rememberFields } from './widget/page-state/data-source.js';
 import { WIDGETS } from './widget/widget-list.js';
 
 export default {
@@ -246,7 +247,9 @@ export default {
     },
     changeDatasourceId(val) {
       if (val) {
+        const widget = this.widget;
         this.$api.framework.datawarehouse.getDatasourceById(val).then(res => {
+          rememberFields(widget, val, res.Return);
           if (res.Return.fieldList && res.Return.fieldList.length > 0) {
             this.datasourceFieldList = res.Return.fieldList;
             this.datasourceConditionList = [];

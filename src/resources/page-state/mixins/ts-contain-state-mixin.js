@@ -66,12 +66,13 @@ export default {
     // 记录当前布局，忽略宽度测量和拖动过程等框架内部状态。
     nlPageGetSelfState(ctx) {
       const config = this.pageState;
-      if (process.env.NODE_ENV === 'development' && config) {
+      if (config) {
         // 语义与读写能力分离，容器声明仅约束自己的子树。
         const meta = ctx.region;
         for (const key of ['title', 'description', 'viewMode']) {
           if (!meta[key] && config[key]) meta[key] = stateText(config[key]);
         }
+        if (config.chartScope) meta.chartScope = config.chartScope;
         if (config.loading) meta.status = 'loading';
         else if (config.available === false) meta.status = 'unsupported';
         if (config.mode === 'readonly') ctx.readonly = true;

@@ -23,7 +23,7 @@ function summary(key, label, read) {
     methods: {
       // 采集时不触发点击、联想搜索或引用详情查询。
       nlPageGetSelfState(ctx) {
-        if (ctx.inTable || process.env.NODE_ENV !== 'development') return null;
+        if (ctx.inTable) return null;
         return displaySummary(this, ctx, key, this.$t(label), read(this, ctx));
       },
       // 标签内部的展示组件已合并。

@@ -26,7 +26,7 @@ export function safeDisplayText(value) {
 
 // 显式禁止读取的祖先同时约束内部的展示组件，包含直接调用子组件入口的场景。
 export function canReadDisplay(vm) {
-  if (process.env.NODE_ENV !== 'development' || vm.$el.closest('[data-page-ignore],[aria-hidden="true"]')) return false;
+  if (vm.$el.closest('[data-page-ignore],[aria-hidden="true"]')) return false;
   for (let parent = vm; parent; parent = parent.$parent) {
     const policy = parent.pageState;
     if (policy?.ignore || policy?.sensitive || policy?.loading || policy?.readable === false || policy?.includeValue === false) return false;

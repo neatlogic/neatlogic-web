@@ -7,7 +7,7 @@ export default {
   methods: {
     // 查询条件作为只读字段参与页面理解，不向模型开放搜索操作。
     nlPageGetSelfState() {
-      if (process.env.NODE_ENV !== 'development' || this.pageState?.sensitive || this.pageState?.readable === false) return null;
+      if (this.pageState?.sensitive || this.pageState?.readable === false) return null;
       const children = [];
       for (const [name, value] of Object.entries(this.totalText || {})) {
         const item = (this.searchList || []).find(entry => entry.name === name);

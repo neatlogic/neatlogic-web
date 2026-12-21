@@ -13,7 +13,7 @@ const InputSearcherStateMixin = {
     // 输入框内容可能尚未提交，仅说明当前输入，不调用搜索或开放填写。
     nlPageGetSelfState(ctx) {
       const config = this.pageState || {};
-      if (process.env.NODE_ENV !== 'development' || config.ignore || config.sensitive || config.readable === false || config.includeValue === false) return null;
+      if (config.ignore || config.sensitive || config.readable === false || config.includeValue === false) return null;
       if (sensitive.test([config.key, config.description, this.placeholder, this.$vnode?.data?.model?.expression].join(' '))) return null;
       const value = safeDisplayText(this.nlPageGetSearchText(ctx)).slice(0, 500);
       if (!value) return null;

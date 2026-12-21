@@ -1,16 +1,16 @@
+import {projectCharts} from './chart-state.js';
 import {projectGraphs} from './graph-state.js';
 import {readonlyPage} from './readonly-page.js';
 import { completeState, isVisible, stateText } from './state-filter.js';
 
 // 通过 $createDialog 创建的独立根实例不在路由树内，只在显示期间保存引用。
-const regionProjectors = [projectGraphs];
+const regionProjectors = [projectGraphs, projectCharts];
 const standaloneDialogs = new Set();
 const openDialogs = new Set();
 const layerListeners = new Set();
 
 // 弹窗切换后只检查层级，不重复采集表单。移除后重新显示会生成新的层元素。
 export function trackDialog(vm, visible) {
-  if (process.env.NODE_ENV !== 'development' && vm.$parent) return;
   if (visible) {
     openDialogs.add(vm);
     if (!vm.$parent) standaloneDialogs.add(vm);
@@ -77,7 +77,13 @@ function visit(vm, context, result) {
   try {
     if (vm._inactive || vm._isDestroyed || vm._isBeingDestroyed || !isVisible(vm.$el, context.visibility)) return;
     if (vm.$options.pageStateProvider && vm.pageState?.ignore) return;
-    if (vm.pageState?.graphId && process.env.NODE_ENV !== 'development') return;
+    const chart = vm.$options.nlPageChart;
+    if (chart && !region.chartScope) {
+      vm.$children.forEach(child => visit(child, context, result));
+      return;
+    }
+    if (context.inChart && (vm.pageState?.sensitive || vm.pageState?.readable === false || vm.pageState?.includeValue === false ||
+      vm.$el.closest('[data-page-ignore],[aria-hidden="true"]'))) return;
     const table = vm.$options.nlPageTable;
     if (table && vm.pageState?.sensitive) return;
     if (outerTable instanceof Set && vm.$options.pageStateProvider && !vm.nlPageGetStateLayerElement &&
@@ -87,12 +93,12 @@ function visit(vm, context, result) {
       context.inTable = false;
     }
     // 兼容原有严格只读容器，未声明的表格和工具栏控件不在原授权范围。
-    if (context.readonly && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
-    if (context.readonly && !table && !vm.pageState?.graphId && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
+    if (context.readonly && !context.inChart && table && !vm.pageState?.readable && !vm.pageState?.columns) return;
+    if (context.readonly && !context.inChart && !chart && !table && !vm.pageState?.graphId && !vm.nlPageGetStateLayerElement && !vm.nlPageDescribeStandalone) {
       vm.$children.forEach(child => visit(child, context, result));
       return;
     }
-    if (!vm.$options.pageStateProvider || (table && process.env.NODE_ENV !== 'development')) {
+    if (!vm.$options.pageStateProvider) {
       vm.$children.forEach(child => visit(child, context, result));
       return;
     }
@@ -100,6 +106,12 @@ function visit(vm, context, result) {
     if (vm.nlPageGetStateLayerElement) {
       context.region = {tables: []};
       context.inTable = false;
+    }
+    if (chart) {
+      if (!region.charts) region.charts = [];
+      const source = vm.nlPageChartSource(context);
+      if (source) region.charts.push(source);
+      return;
     }
     if (table) {
       const nested = !!context.inTable;
@@ -113,7 +125,7 @@ function visit(vm, context, result) {
         }
       }
       // 表格和卡片列表本身没有写入能力，内嵌表单沿用原有组件的能力和字段定位。
-      if (vm.pageState?.readable === false) return;
+      if (context.inChart || vm.pageState?.readable === false) return;
 
       vm.$children.forEach(child => visit(child, context, result));
       return;
@@ -232,11 +244,13 @@ export function collectPage(route, options = {}, warnings, targets) {
     const writable = node => node.writable || node.children?.some(writable);
     page.interactionMode = writable(layers[layers.length - 1] || page) ? 'mixed' : 'readonly';
   } else {
+    if (region.chartScope && region.viewMode) page.viewMode = region.viewMode;
     if (region.headers?.length) page.headers = region.headers;
     if (region.title) page.title = region.title;
     if (region.description) page.description = region.description;
   }
-  if (page.graphs) {
+  if (page.charts) page.interactionMode = 'readonly';
+  else if (page.graphs) {
     const writable = node => node.writable || node.children?.some(writable);
     page.interactionMode = writable(page) ? 'mixed' : 'readonly';
   }

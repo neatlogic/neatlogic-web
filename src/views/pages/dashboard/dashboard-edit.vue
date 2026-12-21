@@ -1,7 +1,12 @@
 <!--仪表板编辑 -->
 <template>
   <div class="dashboard-edit-container">
-    <TsContain :enableCollapse="true" :siderWidth="260" :rightWidth="300">
+    <TsContain
+      :enableCollapse="true"
+      :siderWidth="260"
+      :rightWidth="300"
+      :pageState="nlPageCanvas"
+    >
       <template v-slot:navigation>
         <span v-if="$hasBack()" class="tsfont-left text-action" @click="$back()">{{ $getFromPage() }}</span>
       </template>
@@ -120,7 +125,7 @@
             :use-css-transforms="true"
           >
             <grid-item
-              v-for="item in dashboard.widgetList"
+              v-for="(item, index) in dashboard.widgetList"
               :key="item.uuid"
               :x="item.x"
               :y="item.y"
@@ -136,6 +141,7 @@
             >
               <DashboardWidget
                 :ref="'widget' + item.uuid"
+                :pageState="{order: index}"
                 :mode="mode"
                 :widget="item"
                 :widgetComponent="getWidgetComponentByType(item)"
@@ -174,6 +180,7 @@
   </div>
 </template>
 <script>
+import { scalar } from './widget/page-state/fields.js';
 import { WIDGETS } from './widget/widget-list.js';
 import { WIDGET_TYPES } from './widget/widget-list.js';
 import VueGridLayout from 'vue-grid-layout';
@@ -226,6 +233,7 @@ export default {
     }
   },
   created() {
+    this._nlPageDraft = this.$utils.setUuid();
     //用于复制时传参
     if (this.$route.params['dashboard']) {
       this.dashboard = this.$route.params['dashboard'];
@@ -335,10 +343,13 @@ export default {
     },
     getDashboardById() {
       if (this.id) {
+        this.isLoading = true;
         this.$api.dashboard.dashboard.getDashboard(this.id).then(res => {
           if (res.Status == 'OK') {
             this.dashboard = res.Return;
           }
+        }).finally(() => {
+          this.isLoading = false;
         });
       }
     },
@@ -558,6 +569,19 @@ export default {
     }
   },
   computed: {
+    // 只声明画布范围，组件库和侧栏均不作为独立图表或写入入口。
+    nlPageCanvas() {
+      const count = this.dashboard.widgetList?.length || 0;
+      return {
+        mode: 'readonly',
+        viewMode: 'grid-12',
+        title: scalar(this.dashboard.name) || this.$route.meta.title,
+        description: count ? undefined : this.$t('page.nodata'),
+        loading: this.isLoading,
+        available: !this.id || !!this.dashboard.id,
+        chartScope: {objectKey: this.dashboard.id || this._nlPageDraft, count}
+      };
+    },
     getWidgetByType() {
       return type => {
         return this.widgetList.filter(d => d.widgetType === type);

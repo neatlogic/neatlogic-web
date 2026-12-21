@@ -1,4 +1,4 @@
-process.env.NODE_ENV = 'development';
+process.env.NODE_ENV ||= 'production';
 // 用真实 Vue 组件树验证状态采集。替代外观控件和远程接口，保留表单渲染、插槽及弹窗迁移逻辑。
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -51,6 +51,20 @@ function load(file) {
   const output = { exports: {} };
   const dependency = name => {
     if (name === 'vue') return Vue;
+    // 保留真实组件取数及聚合，只替换依赖浏览器画布的绘图引擎。
+    if (name === '@/views/pages/framework/theme/themeUtils.js') return {getValueListByType: () => []};
+    if (name === 'vue-grid-layout') return {GridLayout: box, GridItem: box};
+    if (name === '@/resources/assets/js/screenfull.js') return {isEnabled: false};
+    if (name === './charts' && filename.endsWith('dashboard-widget.vue')) return {};
+    if (name === '@antv/g2plot') {
+      class Plot {
+        constructor(container, options) { this.options = options; this.chart = {}; }
+        render() {}
+        destroy() {}
+        changeData(data) { this.options.data = data; }
+      }
+      return {Line: Plot, Pie: Plot};
+    }
     if (name.endsWith('/UserCard/UserCard.vue') && filename.endsWith('TsCard.vue')) return box;
     if (name === '@/resources/import/component-manager.js') return {};
     if (name.endsWith('/alert-attr/index.js')) {
@@ -101,6 +115,30 @@ let vm;
 const route = { name: 'example', meta: { title: 'example' }, matched: [{ instances: {} }] };
 Vue.prototype.$tsrouter = { currentRoute: route };
 Vue.prototype.$route = route;
+
+// 直接检查采集器的诊断信息，生产环境无需挂载控制台接口。
+async function inspectPage(options) {
+  await Vue.nextTick();
+  const warnings = [];
+  const state = load('resources/page-state/state-collector.js').collectPage(route, options, warnings);
+  return {state, warnings};
+}
+
+test('普通 AI 聊天在两种构建模式下都能使用页面工具，控制台诊断仅用于开发', async () => {
+  const api = Vue.prototype.$pageState;
+  const chat = load('commercial-module/ai/pages/topnav/aichat/ai-page-chat-mixin.js').default;
+  assert.equal(chat.computed.nlPageAvailable.call({enablePageTools: !!api.fillForm, getChatAgentName: () => 'AI_CHAT'}), true);
+  const scope = api.createScope(api.activeLayer().id);
+  for (const method of ['getState', 'searchOptions', 'fillForm']) assert.equal(typeof scope[method], 'function');
+  assert.equal(typeof api.onLayerChange, 'function');
+  if (process.env.NODE_ENV === 'development') {
+    assert.equal(window.$pageState, api);
+    assert.deepEqual((await api.inspect()).state, await api.getState());
+  } else {
+    assert.equal(window.$pageState, undefined);
+    assert.equal(api.inspect, undefined);
+  }
+});
 
 // 通过路由实例获取页面树，避免直接绑定某个子组件作为全局入口。
 async function mount(options) {
@@ -161,7 +199,7 @@ test('真实表单合并字段、读取未保存内容与插槽值，采集不�
   assert.equal(field(state, 'teamUuidList').selectedCount, 1);
   assert.equal(field(initial, 'userId').filled, false);
   assert.deepEqual(state, await vm.$pageState.getState());
-  assert.doesNotMatch(JSON.stringify([state, await vm.$pageState.inspect()]), /secret-|validMesage|validateList/);
+  assert.doesNotMatch(JSON.stringify([state, await inspectPage()]), /secret-|validMesage|validateList/);
 });
 
 test('透传无标记组件并跳过不可见区域，错误节点不阻断其他字段', async () => {
@@ -179,7 +217,7 @@ test('透传无标记组件并跳过不可见区域，错误节点不阻断其�
       <TsFormInput ref="removed" name="detached"/></div>`
   });
   vm.$refs.removed.$el.remove();
-  const {state, warnings} = await vm.$pageState.inspect();
+  const {state, warnings} = await inspectPage();
   assert.ok(warnings.length);
   assert.doesNotMatch(JSON.stringify(warnings), /secret-detail/);
   assert.equal(called, false);
@@ -225,7 +263,7 @@ test('独立控件遵守包装项的敏感标记，缺失、重复标识和不�
       <TsFormInput name="duplicate"/><TsFormInput name="duplicate"/><TsFormInput/>
     </div>`
   });
-  const inspection = await window.$pageState.inspect();
+  const inspection = await inspectPage();
   assert.doesNotMatch(JSON.stringify([inspection, vm.$refs.inside.nlPageGetState()]), /secret-content/);
   const codes = inspection.warnings.map(w => w.code);
   for (const code of ['missing-name', 'duplicate-name', 'sensitive-value']) assert.ok(codes.includes(code));
@@ -294,7 +332,7 @@ test('按可见表单填写，保留零值并拒绝敏感、禁用、隐藏和�
     data: { items, show: true },
     template: '<div v-show="show"><TsForm ref="userForm" :item-list="items"><span slot="vipLevel">VIP</span></TsForm></div>'
   });
-  const fill = values => window.$pageState.fillForm('userForm', values);
+  const fill = values => vm.$pageState.fillForm('userForm', values);
   const result = await fill({userName: 'Demo', vipLevel: 1, isActive: 0});
   assert.deepEqual(result.errors, []);
   assert.deepEqual(items.slice(0, 3).map(item => item.value), ['Demo', 1, 0]);
@@ -323,7 +361,7 @@ test('组件声明安全解析能力时可以回显陌生标识，异步解析�
     template: '<TsForm ref="userForm" :item-list="items"/>'
   });
   const [roles, input] = vm.$refs.userForm.$children.map(item => item.$children[0]);
-  const fill = values => window.$pageState.fillForm('userForm', values);
+  const fill = values => vm.$pageState.fillForm('userForm', values);
   const original = roles.nlPageGetCapabilities();
   roles.nlPageGetCapabilities = () => ({
     ...original,
@@ -1092,7 +1130,7 @@ test('关联弹窗只读所属图，结构、授权详情和标识分别传递',
 // 校验最终的聊天上下文，防止组件自身有状态但没有进入页面投影。
 async function readContext() {
   const {compactPage} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
-  const {state, warnings} = await vm.$pageState.inspect({activeOnly: true});
+  const {state, warnings} = await inspectPage({activeOnly: true});
   assert.deepEqual(warnings.filter(item => item.code === 'collect-failed'), []);
   return compactPage(state);
 }
@@ -1331,4 +1369,261 @@ test('严格只读容器只采集明确授权的列表，过滤敏感分支并�
   assert.equal(table.truncated,true);
   assert.equal(table.rows[49].values[0],'步骤49');
   assert.doesNotMatch(JSON.stringify(page),/private-|步骤50/);
+});
+
+const widgetPath = 'views/pages/dashboard/widget/';
+const {WIDGETS} = load(widgetPath + 'widget-list.js');
+const {getProvider} = load(widgetPath + 'page-state/providers/index.js');
+const {compactPage: compactDashboard} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
+
+// 从真实注册表装配编辑画布，只替换计时器和外部数据服务。
+async function mountDashboard(type, override = {}, component) {
+  const requests = [];
+  global.localStorage = {};
+  Object.assign(Vue.prototype.$utils, {isValidDateTime: () => false, isValidTimeString: () => false});
+  Vue.prototype.$api = {framework: {datawarehouse: {searchData() {
+    return new Promise(resolve => requests.push(resolve));
+  }}}};
+  const definition = WIDGETS.find(item => item.type === type);
+  const widget = {
+    uuid: 'PRIVATE-WIDGET', name: '趋势', type, x: 1, y: 2, w: 6, h: 4, _selected: true,
+    config: cloneDeep(definition.config), dataType: 'dynamic', datasourceId: 45,
+    fields: (definition.fields || []).map((field, i) => ({name: field.name, datasourceField: i + 1})),
+    conditionList: [{id: 3, inputType: 'timeselect', value: {timeRange: 30, timeUnit: 'day'}}], ...override
+  };
+  const Chart = component || load(widgetPath + 'charts/original/' + type + '-widget.vue').default;
+  const DashboardWidget = {
+    ...load(widgetPath + 'dashboard-widget.vue').default,
+    components: {[type + 'widget']: Chart},
+    mounted() { this.resizeWidget({delay: 0}); }
+  };
+  await mount({
+    components: {...components, DashboardWidget},
+    data: {widget, definition, dialog: false},
+    template: `<TsContain :pageState="{mode:'readonly',chartScope:{count:1,objectKey:'PRIVATE-DASH'}}">
+      <div slot="content"><DashboardWidget ref="box" :widget="widget" :widgetComponent="definition" :pageState="{order:0}"/>
+      <TsFormInput name="outside" value="PRIVATE-RIGHT"/>
+      <TsDialog v-if="dialog" :isShow="true" :zindex="1600" title="modal"/></div></TsContain>`
+  });
+  await Vue.nextTick();
+  await Vue.nextTick();
+  assert.deepEqual(errors.splice(0), []);
+  return requests;
+}
+
+// 每次独立提问，模拟由聊天请求持有明细映射。
+async function dashboardRequest() {
+  const details = new Map();
+  const identity = {graphs: [], nodes: new Map()};
+  const state = await vm.$pageState.getState({activeOnly: true, details, identity});
+  return {page: compactDashboard(state, details, identity), details, identity};
+}
+
+// 同一分类返回两条，验证聚合只由渲染路径执行一次。
+async function deliver(resolve, amount) {
+  resolve({Return: {
+    theadList: [{key: 'field_1', name: 'day', title: '日期'}, {key: 'field_2', name: 'total', title: '数量'}, {key: 'field_3', name: 'token', title: '凭证'}],
+    tbodyList: [amount, 1].map(n => ({field_1: 'Monday', field_2: n, field_3: 'PRIVATE-VALUE'}))
+  }});
+  await new Promise(done => setImmediate(done));
+  await Vue.nextTick();
+}
+
+test('仪表板采集只读画布，隔离未完成查询、倒序返回、隐藏面板和已冻结的明细', async () => {
+  const pending = await mountDashboard('line');
+  assert.equal((await dashboardRequest()).page.charts[0].status, 'loading');
+  await deliver(pending.shift(), 10);
+  const first = await dashboardRequest();
+  assert.deepEqual(errors.splice(0), []);
+  assert.equal(first.page.charts[0].status, 'ready', JSON.stringify(first.page));
+  assert.equal(first.page.interactionMode, 'readonly');
+  assert.equal(first.page.forms, undefined);
+  assert.equal(first.page.charts[0].selected, true);
+  assert.deepEqual(first.details.get('C1').rows, [['Monday', 11]]);
+  assert.deepEqual((await dashboardRequest()).details, first.details);
+  assert.doesNotMatch(JSON.stringify([first.page, [...first.details]]), /PRIVATE/);
+  assert.equal(first.identity.chartOwner, 'PRIVATE-DASH');
+  vm.widget.x = 3;
+  const position = await dashboardRequest();
+  assert.equal(position.page.charts[0].grid.x, 3);
+  assert.equal(position.page.charts[0].status, 'ready');
+  assert.equal(pending.length, 0);
+  vm.widget.conditionList[0].value.timeRange = 7;
+  const loading = await dashboardRequest();
+  assert.equal(loading.details.size, 0);
+  assert.deepEqual(loading.page.charts[0].config.filters, ['last 7 day']);
+  assert.equal(loading.page.charts[0].summary, undefined);
+  vm.widget.conditionList[0].value.timeRange = 1;
+  await Vue.nextTick();
+  assert.equal(pending.length, 2);
+  await deliver(pending[1], 30);
+  assert.deepEqual((await dashboardRequest()).details.get('C1').rows, [['Monday', 31]]);
+  await deliver(pending[0], 99);
+  const late = await dashboardRequest();
+  assert.equal(late.page.charts[0].status, 'refreshing');
+  assert.equal(late.details.size, 0);
+  assert.deepEqual(first.details.get('C1').rows, [['Monday', 11]]);
+  vm.dialog = true;
+  const modal = await dashboardRequest();
+  assert.equal(modal.page.charts, undefined);
+  assert.equal(modal.details.size, 0);
+});
+
+test('仪表板注册表中的每个组件都有明确策略，随机示例不能出现在摘要和明细中', async () => {
+  assert.equal(WIDGETS.length, 27);
+  for (const definition of WIDGETS) assert.equal(typeof getProvider(definition), 'function', definition.type);
+  assert.equal(getProvider({type: 'unknown'}), undefined);
+  const pending = await mountDashboard('pie', {datasourceId: null});
+  const {page, details} = await dashboardRequest();
+  assert.equal(page.charts[0].status, 'sample');
+  assert.equal(page.charts[0].summary, undefined);
+  assert.equal(details.size, 0);
+  assert.equal(pending.length, 0);
+});
+
+test('静态数字组件保留零值，未保存的编辑在下次提问时生效', async () => {
+  await mountDashboard('number', {dataType: 'static', fields: [{name: 'number', value: 0}]});
+  assert.deepEqual((await dashboardRequest()).details.get('C1').rows, [[null, 0]]);
+  vm.widget.fields[0].value = 12;
+  assert.deepEqual((await dashboardRequest()).details.get('C1').rows, [[null, 12]]);
+});
+
+test('仪表板表格仅展示安全数据列，表头内部标识和敏感字段不进入模型', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
+  const Table = {
+    ...load(widgetPath + 'charts/original/table-widget.vue').default,
+    components: {TsTable: load('resources/components/TsTable/TsTable.vue').default}
+  };
+  const requests = await mountDashboard('table', {}, Table);
+  await deliver(requests[0], 12);
+  const {page, details} = await dashboardRequest();
+  assert.equal(page.charts[0].status, 'ready');
+  assert.equal(page.tables, undefined);
+  assert.deepEqual(details.get('C1').columns, ['日期', '数量']);
+  assert.equal(details.get('C1').rows.length, 2);
+  assert.doesNotMatch(JSON.stringify([...details]), /PRIVATE|token|凭证|field_/);
+});
+
+test('仪表板自定义模板递归读取声明和选中项，排除敏感控件且不会重复输出', async () => {
+  const Custom = {
+    extends: load(widgetPath + 'charts/widget-base.js').WidgetBase,
+    components: {...components, TsTable: load('resources/components/TsTable/TsTable.vue').default},
+    template: `<div>
+      <TsTable :theadList="[{key:'name',title:'名称'}]" :tbodyList="[{name:'展示名称'}]"/>
+      <TsFormSelect name="period" :dataList="[{text:'近七天',value:'PRIVATE-ID'}]" value="PRIVATE-ID"/>
+      <TsFormInput name="password" value="PRIVATE-PASSWORD"/>
+      <div v-show="false"><TsFormInput name="no" value="PRIVATE-HIDDEN"/></div>
+      <div data-page-group="状态"><div data-page-item>
+        <span data-page-field="ratio" data-page-label="达标率">98%</span>
+        <span data-page-field="password">PRIVATE-PASSWORD</span>
+      </div></div>
+    </div>`
+  };
+  const requests = await mountDashboard('custom', {}, Custom);
+  await deliver(requests[0], 8);
+  const {page, details} = await dashboardRequest();
+  const snapshot = JSON.stringify([page, [...details]]);
+  for (const text of ['展示名称', '近七天', '98%']) assert.equal(snapshot.split(text).length, 2, snapshot);
+  assert.doesNotMatch(snapshot, /PRIVATE|writable|field_|Monday/);
+  assert.equal(page.interactionMode, 'readonly');
+  assert.equal(page.forms, undefined);
+  assert.equal(page.tables, undefined);
+  vm.widget.conditionList[0].value.timeRange = 7;
+  assert.equal((await dashboardRequest()).details.size, 0);
+});
+
+test('仪表板组合图排除渲染补点，保留实际零值，不重算有副作用的聚合', () => {
+  const data = [{type: 'column', xField: 'A', yField: 0}, {type: 'line', seriesField: 'S', xField: 'B', yField: 3}];
+  const series = [[data[0]], [data[1], {...data[1], xField: 'A', yField: 0}]];
+  const fields = ['type', 'xField', 'yField', 'seriesField'].map(key => ({key, label: key, allowed: true}));
+  const chart = {data, plot: {chart: {}, options: {data: series}}, get finalData() { throw Error('不得重算'); }};
+  const {groups} = getProvider({type: 'columnline'})({chart, fields});
+  assert.deepEqual(groups.flatMap(group => group.rows), [['column', 'A', 0, null], ['line', 'B', 3, 'S']]);
+});
+
+test('仪表板分片按完整行截断，保留所有组件摘要和同页流程图引用', () => {
+  const {projectCharts} = load('resources/page-state/chart-state.js');
+  const details = new Map([['R1', {rule: 'rule'}]]);
+  const identity = {graphs: [['flow']], nodes: new Map([['R1', 'node']])};
+  const rows = Array.from({length: 365}, (_, n) => [n, '中'.repeat(300)]);
+  const region = {chartScope: {objectKey: 'dashboard', count: 12}, charts: Array.from({length: 12}, (_, i) => ({
+    base: {type: 'line', title: '趋势' + i}, order: i, key: 'w' + i,
+    collect: () => ({status: 'ready', groups: [{columns: ['day', 'value'], rows}]})
+  }))};
+  const page = projectCharts(region, region, details, identity);
+  const payload = compactDashboard(page, details, identity);
+  const size = value => Buffer.byteLength(JSON.stringify(value));
+  assert.equal(payload.charts.length, 12);
+  assert.ok(payload.charts[0].parts.length > 1);
+  assert.equal(payload.charts[0].summary.includedCount, 365);
+  assert.equal(payload.charts[11].truncated, true);
+  assert.ok(size(payload) <= 32768);
+  assert.ok(size(Object.fromEntries(details)) <= 1024 * 1024);
+  assert.deepEqual([...details.keys()], [...identity.nodes.keys()]);
+  assert.ok(details.has('R1'));
+  for (const chart of payload.charts) {
+    let end = 0;
+    for (const {ref, from, to} of chart.parts || []) {
+      assert.equal(from, end + 1);
+      const part = details.get(ref);
+      assert.ok(size(part) <= 30 * 1024);
+      assert.deepEqual(part.rows, rows.slice(end, to));
+      end = to;
+    }
+    assert.equal(chart.summary.includedCount, end);
+  }
+});
+
+test('真实编辑页只读取已放置的组件，空画布不读取左侧组件库', async () => {
+  global.localStorage = {};
+  Vue.prototype.$hasBack = () => false;
+  Vue.prototype.$utils.setUuid = () => 'private-draft';
+  route.params = {};
+  for (const name of ['Layout', 'Sider', 'Content']) Vue.component(name, box);
+  const editor = load('views/pages/dashboard/dashboard-edit.vue').default;
+  const DashboardWidget = {
+    ...load(widgetPath + 'dashboard-widget.vue').default,
+    components: {numberwidget: load(widgetPath + 'charts/original/number-widget.vue').default},
+    mounted() { this.resizeWidget({delay: 0}); }
+  };
+  await mount({...editor, components: {
+    ...components, DashboardWidget, GridLayout: box, GridItem: box, DashboardConfig: box,
+    Panel: box, Collapse: box, Col: box, TsRow: box, LayoutConfig: box, DataConfig: box, WidgetConfig: box
+  }});
+  const empty = await dashboardRequest();
+  assert.equal(empty.page.charts, undefined);
+  assert.equal(empty.page.description, 'page.nodata');
+  vm.dashboard.name = '业务概览';
+  vm.dashboard.widgetList.push({
+    name: '数量', type: 'number', uuid: 'PRIVATE-ID', i: 1, x: 1, y: 1, w: 3, h: 4,
+    dataType: 'static', fields: [{name: 'number', value: 50}], config: {}
+  });
+  await Vue.nextTick();
+  await Vue.nextTick();
+  const {page, details} = await dashboardRequest();
+  assert.equal(page.charts.length, 1);
+  assert.equal(page.title, '业务概览');
+  assert.equal(page.viewMode, 'grid-12');
+  assert.equal(page.charts[0].type, 'number');
+  assert.deepEqual(details.get('C1').rows, [[null, 50]]);
+  assert.equal(page.forms, undefined);
+  assert.doesNotMatch(JSON.stringify(page), /PRIVATE|private-draft/);
+});
+
+test('统计按展示范围和系列计算，只有明确日期才提供最新值，饼图按可见扇区求占比', () => {
+  const fields = (...keys) => keys.map(key => ({key, label: key, allowed: true}));
+  const data = [
+    {seriesField: 'A', xField: '2026-12-02', yField: 0},
+    {seriesField: 'A', xField: '2026-12-01', yField: 12},
+    {seriesField: 'B', xField: 'other', yField: 1}
+  ];
+  const chart = {plot: {chart: {}, options: {data}}};
+  const result = getProvider({type: 'mline'})({chart, fields: fields('xField', 'yField', 'seriesField')});
+  assert.match(result.stats[0], /n=2 min=0 max=12 2026-12-01 ~ 2026-12-02 latest=0/);
+  assert.doesNotMatch(result.stats[1], /latest/);
+  const slices = [{angleField: 1, colorField: 'A'}, {angleField: 3, colorField: 'B'}];
+  chart.plot.chart = {getOptions: () => ({filters: {colorField: true}}), getData: () => slices};
+  const pie = getProvider({type: 'pie'})({chart, fields: fields('angleField', 'colorField')});
+  assert.deepEqual(pie.groups[0].rows, [[1, 'A', 25], [3, 'B', 75]]);
+  assert.equal(slices[0].angleField, 1);
 });

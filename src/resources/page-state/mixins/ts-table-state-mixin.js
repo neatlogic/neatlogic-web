@@ -20,8 +20,7 @@ export default {
       return {element: body?.$el, list: body?.list};
     },
     // 先按真实展示列确定位置，再取授权交集，避免隐藏列造成错位。
-    nlPageGetVisibleColumns(editors = false) {
-      const policy = this.pageState?.columns;
+    nlPageGetVisibleColumns(editors = false, policy = this.pageState?.columns) {
       return this.nlPageGetColumnList().map(({key, title, type, pageState}, index) => {
         const rule = Array.isArray(policy) ? policy.includes(key) : policy?.[key];
         const label = stateText(title) || stateText(key);
@@ -103,7 +102,7 @@ export default {
         ctx.region.status = 'loading';
         return null;
       }
-      const columns = this.nlPageGetVisibleColumns();
+      const columns = this.nlPageGetVisibleColumns(false, config.columns ?? ctx.tableColumns?.get(this));
       const selected = this.nlPageGetSelection();
       const rows = this.nlPageGetDisplayRows(ctx, selected);
       if (!rows) {

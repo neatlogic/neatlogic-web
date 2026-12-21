@@ -1,3 +1,4 @@
+import { beginData, finishData } from '../page-state/data-source.js';
 import ThemeUtils from '@/views/pages/framework/theme/themeUtils.js';
 
 const CHART_TEXT_THEME = {
@@ -182,6 +183,7 @@ export const WidgetBase = {
       //生成随机数据，返回data，由子组件继承
     },
     setStaticData() {
+      const ticket = beginData(this, 'static');
       this.data = [];
       if (this.widget.fields && this.widget.fields.length > 0) {
         this.widget.fields.forEach(element => {
@@ -190,6 +192,7 @@ export const WidgetBase = {
           this.data.push(data);
         });
       }
+      finishData(this, ticket);
     },
     async getData(isFirstGetData) {
       const data = [];
@@ -208,6 +211,7 @@ export const WidgetBase = {
         sortList: this.widget.sortList,
         limit: this.widget.limit || 0 //必须要要给个0，否则会用pagesize分页
       };
+      const ticket = beginData(this, 'dynamic');
       await this.$api.framework.datawarehouse.searchData(params).then(res => {
         this.tableData = res.Return;
         if (res.Return.tbodyList && res.Return.tbodyList.length > 0) {
@@ -236,6 +240,7 @@ export const WidgetBase = {
           //第一次加载由于组件还没加载完毕，所以不需要调用changeData
           this.changeData();
         }
+        finishData(this, ticket);
         if (this.widget.dataInterval > 0) {
           if (this.timer) {
             clearTimeout(this.timer);
@@ -245,6 +250,9 @@ export const WidgetBase = {
             this.getData();
           }, this.widget.dataInterval * 1000);
         }
+      }).catch(error => {
+        finishData(this, ticket, 'error');
+        throw error;
       });
     },
     changeString(a) { //字符串转时间戳
@@ -300,6 +308,7 @@ export const WidgetBase = {
             } else if (widget.dataType === 'dynamic' && widget.datasourceId && (!this.widgetComponent.fields || this.widgetComponent.fields.length == 0 || (widget.fields && widget.fields.length == this.widgetComponent.fields.length && widget.fields.filter(d => !d.datasourceField).length == 0))) {
               await this.getData(true);
             } else {
+              beginData(this, 'sample');
               await this.createRandomData();
             }
             this.$nextTick(() => {
@@ -338,6 +347,7 @@ export const WidgetBase = {
             } else if (widget.dataType === 'dynamic' && widget.datasourceId && (!this.widgetComponent.fields || this.widgetComponent.fields.length == 0 || (widget.fields && widget.fields.length == this.widgetComponent.fields.length && widget.fields.filter(d => !d.datasourceField).length == 0))) {
               this.getData();
             } else {
+              beginData(this, 'sample');
               this.createRandomData();
               this.changeData();
             }

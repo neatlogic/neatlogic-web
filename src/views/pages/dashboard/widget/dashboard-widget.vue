@@ -40,6 +40,7 @@
 </template>
 
 <script>
+import DashboardWidgetStateMixin from './page-state/dashboard-widget-state-mixin.js';
 import * as components from './charts';
 
 export default {
@@ -48,6 +49,7 @@ export default {
     ...components,
     TsFormInput: () => import('@/resources/plugins/TsForm/TsFormInput')
   },
+  mixins: [DashboardWidgetStateMixin],
   props: {
     presetData: { type: Object },
     widgetComponent: { type: Object },

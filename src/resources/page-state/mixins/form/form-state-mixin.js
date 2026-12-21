@@ -25,7 +25,6 @@ function isSensitive(field, label) {
 
 // 仅由最近的容器组织独立控件，不穿过真实表单、弹窗或其他状态组件。
 function standaloneField(field, ctx) {
-  if (process.env.NODE_ENV !== 'development') return null;
   for (let vm = field.$parent; vm; vm = vm.$parent) {
     if (vm.nlPageDescribeStandalone) return vm.nlPageDescribeStandalone(field, ctx);
     if (vm.$options.pageStateProvider && !vm.$options.nlPageTable && vm.$options.name !== 'TsFormItem') break;
@@ -33,9 +32,9 @@ function standaloneField(field, ctx) {
   return null;
 }
 
-// 仅开发环境对可定位的表单和容器字段开放默认读写。
+// 对可定位的表单和容器字段开放默认读写。
 function defaultAccess(field, standalone, reading = false) {
-  if (process.env.NODE_ENV !== 'development' || !field.$parent || (!reading && (field.disabled || field.readonly))) return false;
+  if (!field.$parent || (!reading && (field.disabled || field.readonly))) return false;
   // 配置式表单通过 render 的 props 传入名称，未声明 name 属性的组件仅可据此读取。
   const name = field.name || field.$attrs?.name || field.pageState?.key || (reading && field.$vnode?.data?.props?.name);
   if (!standalone && !name) return false;
@@ -81,7 +80,7 @@ export function fieldState(field, type, value, ctx) {
 
 // 写入目标只在本次调用的弱映射中保存，快照不包含函数或组件引用。
 export function registerWriter(ctx, state, field, prepare) {
-  if (ctx.readonly || process.env.NODE_ENV !== 'development' || !state || isSensitive(field, state.label)) return;
+  if (ctx.readonly || !state || isSensitive(field, state.label)) return;
   const config = field.pageState || {};
   if (config.writable === false || config.includeValue === false) return;
   if (!(config.writable && config.includeValue) && !defaultAccess(field, ctx.standalone?.has(state))) return;
