@@ -16,7 +16,7 @@ export function indicators({chart, fields}) {
 // 仅保留用户看到的值。选择器缺少展示名称时不回退到选项主键。
 function addFields(node, groups) {
   if (node.capabilities && node.inputType !== 'password') {
-    const label = scalar(node.label || node.name);
+    const label = scalar(node.label);
     const display = node.displayValue ?? (['input', 'number', 'filter', 'switch'].includes(node.type) ? node.value : null);
     const value = Array.isArray(display) ? display.map(scalar).filter(Boolean).join(', ') : scalar(display);
     if (label && value != null && value !== '' && scalar(value) != null) groups.push({columns: [label], rows: [[value]]});

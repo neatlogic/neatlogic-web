@@ -27,16 +27,26 @@ function * splitRows({columns, rows}) {
 
 // 只在选择活动层后调用组件提供者，未选择的画布不进入详情或版本身份。
 export function projectCharts(region, root, details, identity) {
-  if (!region.chartScope || region.status) return {};
-  const owner = region.chartScope.objectKey;
-  if (identity) identity.chartOwner = owner;
+  if (region.status) return {};
+  const scopes = region.chartScopes || [];
   const sources = region.charts || [];
-  // 单个隐藏组件不影响已挂载的其他组件。整个区域尚未挂载时不把它报告为空画布。
-  if (region.chartScope.count && !sources.length) return {status: 'loading'};
-  if (!sources.length) return {};
+  const owners = new Map();
+  const keyCounts = new Map();
+  // 同名组件只在不同画布间可区分。缺少主键或同一画布内重复时仅保留摘要。
+  for (const scope of scopes) owners.set(JSON.stringify(scope.objectKey), scope.objectKey);
+  for (const {owner, key} of sources) {
+    owners.set(JSON.stringify(owner), owner);
+    const id = JSON.stringify([owner, key]);
+    keyCounts.set(id, (keyCounts.get(id) || 0) + 1);
+  }
+  if (identity && owners.size) identity.chartOwner = owners.size === 1 ? owners.values().next().value : [...owners.values()];
+  if (!sources.length) return scopes.some(scope => scope.count) ? {status: 'loading'} : {};
   let remaining = 1024 * 1024 - bytes(Object.fromEntries(details || []));
   let sequence = 0;
-  const charts = sources.sort((a, b) => a.order - b.order).map(({key, collect, base}, index) => {
+  // 同序时使用稳定的挂载顺序，不改变组件列表。
+  const ordered = sources.slice().sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) ||
+    (a.base.grid?.y ?? Infinity) - (b.base.grid?.y ?? Infinity) || (a.base.grid?.x ?? Infinity) - (b.base.grid?.x ?? Infinity));
+  const charts = ordered.map(({owner, key, collect, base}, index) => {
     const chart = {...base, id: 'W' + (index + 1)};
     let result;
     try {
@@ -51,7 +61,7 @@ export function projectCharts(region, root, details, identity) {
     const summary = chart.summary = {count, includedCount: 0};
     if (stats?.length) summary.stats = stats.slice(0, 12);
     chart.truncated = stats?.length > 12 || groups.some(group => group.truncated);
-    if (details && key) {
+    if (details && key && keyCounts.get(JSON.stringify([owner, key])) === 1) {
       const parts = [];
       for (const [groupIndex, group] of groups.entries()) {
         let partIndex = 0;

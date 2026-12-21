@@ -72,16 +72,15 @@ function visit(vm, context, result) {
   context.visited.add(vm);
   const parentMode = context.readonly;
   const region = context.region;
+  const parentScope = context.chartScope;
   const outerTable = context.inTable;
   const outerContent = context.contentSelector;
   try {
     if (vm._inactive || vm._isDestroyed || vm._isBeingDestroyed || !isVisible(vm.$el, context.visibility)) return;
     if (vm.$options.pageStateProvider && vm.pageState?.ignore) return;
     const chart = vm.$options.nlPageChart;
-    if (chart && !region.chartScope) {
-      vm.$children.forEach(child => visit(child, context, result));
-      return;
-    }
+    // 图表始终拥有自己的子树。禁读、未授权或填写回读时也不能把内部控件提升为独立表单。
+    if (chart && (context.inChart || context.formsOnly)) return;
     if (context.inChart && (vm.pageState?.sensitive || vm.pageState?.readable === false || vm.pageState?.includeValue === false ||
       vm.$el.closest('[data-page-ignore],[aria-hidden="true"]'))) return;
     const table = vm.$options.nlPageTable;
@@ -105,12 +104,15 @@ function visit(vm, context, result) {
     // 弹窗和背景独立记录表格，最终只把活动层交给聊天。
     if (vm.nlPageGetStateLayerElement) {
       context.region = {tables: []};
+      context.chartScope = null;
       context.inTable = false;
     }
     if (chart) {
-      if (!region.charts) region.charts = [];
       const source = vm.nlPageChartSource(context);
-      if (source) region.charts.push(source);
+      if (source) {
+        if (!region.charts) region.charts = [];
+        region.charts.push(source);
+      }
       return;
     }
     if (table) {
@@ -144,6 +146,7 @@ function visit(vm, context, result) {
     context.warn('collect-failed', vm.$options.name);
   } finally {
     context.readonly = parentMode;
+    context.chartScope = parentScope;
     context.inTable = outerTable;
     context.contentSelector = outerContent;
     context.region = region;
@@ -193,6 +196,7 @@ function compareLayers(a, b) {
 export function collectPage(route, options = {}, warnings, targets) {
   const context = createContext(warnings);
   context.targets = targets;
+  context.formsOnly = options.formsOnly;
   context.layers = [];
   const matched = route && route.matched;
   const record = matched && matched[matched.length - 1];
@@ -241,18 +245,15 @@ export function collectPage(route, options = {}, warnings, targets) {
     if (snapshot.status) return snapshot;
     // 保留字段对象和写入弱映射，不复制整个 Vue 子树。
     Object.assign(page, snapshot);
-    const writable = node => node.writable || node.children?.some(writable);
-    page.interactionMode = writable(layers[layers.length - 1] || page) ? 'mixed' : 'readonly';
   } else {
-    if (region.chartScope && region.viewMode) page.viewMode = region.viewMode;
+    if ((region.chartScopes || region.charts) && region.viewMode) page.viewMode = region.viewMode;
     if (region.headers?.length) page.headers = region.headers;
     if (region.title) page.title = region.title;
     if (region.description) page.description = region.description;
   }
-  if (page.charts) page.interactionMode = 'readonly';
-  else if (page.graphs) {
+  if (page.charts || page.graphs || page.tables) {
     const writable = node => node.writable || node.children?.some(writable);
-    page.interactionMode = writable(page) ? 'mixed' : 'readonly';
+    page.interactionMode = writable(layers[layers.length - 1] || page) ? 'mixed' : 'readonly';
   }
   return completeState(page, context);
 }

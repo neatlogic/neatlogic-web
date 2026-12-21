@@ -15,9 +15,9 @@ function sameValue(previous, value) {
 export async function fillForm(snapshot, scope, name, values, isCurrent = () => true) {
   const updated = [];
   const errors = [];
-  const result = async() => ({ ok: !errors.length, updated, errors, state: await snapshot({ activeOnly: true }) });
+  const result = async() => ({ ok: !errors.length, updated, errors, state: await snapshot({ activeOnly: true, formsOnly: true }) });
   const targets = new WeakMap();
-  const read = () => snapshot({ activeOnly: true }, undefined, targets);
+  const read = () => snapshot({ activeOnly: true, formsOnly: true }, undefined, targets);
   const forms = findForms(await read(), name);
   if (typeof name !== 'string' || !name || !values || typeof values !== 'object' || Array.isArray(values) || !Object.keys(values).length) {
     errors.push({ code: 'invalid-request' });
@@ -80,7 +80,7 @@ export async function fillForm(snapshot, scope, name, values, isCurrent = () => 
 export async function searchOptions(snapshot, scope, form, field, keyword) {
   if (typeof keyword !== 'string' || !keyword.trim() || keyword.length > 100) return {options: [], code: 'invalid-keyword'};
   const targets = new WeakMap();
-  const forms = findForms(await snapshot({activeOnly: true}, undefined, targets), form);
+  const forms = findForms(await snapshot({activeOnly: true, formsOnly: true}, undefined, targets), form);
   if (forms.length !== 1 || !forms[0].editable) return {options: [], code: 'form-unavailable'};
   const matches = (forms[0].children || []).filter(node => node.name === field);
   const node = matches[0];

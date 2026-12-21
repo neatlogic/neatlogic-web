@@ -66,7 +66,7 @@ function load(file) {
       return {Line: Plot, Pie: Plot};
     }
     if (name.endsWith('/UserCard/UserCard.vue') && filename.endsWith('TsCard.vue')) return box;
-    if (name === '@/resources/import/component-manager.js') return {};
+    if (name === '@/resources/import/component-manager.js' || name === '@/resources/import/component-manager') return {getComponent: () => null};
     if (name.endsWith('/alert-attr/index.js')) {
       return {
         const_level: load('community-module/alert/pages/alert/alert-attr/alertattr-const-level.vue').default,
@@ -1377,10 +1377,10 @@ const {getProvider} = load(widgetPath + 'page-state/providers/index.js');
 const {compactPage: compactDashboard} = load('commercial-module/ai/pages/topnav/aichat/ai-page-tools.js');
 
 // 从真实注册表装配编辑画布，只替换计时器和外部数据服务。
-async function mountDashboard(type, override = {}, component) {
+async function mountDashboard(type, override = {}, component, automatic = false) {
   const requests = [];
   global.localStorage = {};
-  Object.assign(Vue.prototype.$utils, {isValidDateTime: () => false, isValidTimeString: () => false});
+  Object.assign(Vue.prototype.$utils, {setUuid: () => 'private-mount', isValidDateTime: () => false, isValidTimeString: () => false});
   Vue.prototype.$api = {framework: {datawarehouse: {searchData() {
     return new Promise(resolve => requests.push(resolve));
   }}}};
@@ -1399,9 +1399,9 @@ async function mountDashboard(type, override = {}, component) {
   };
   await mount({
     components: {...components, DashboardWidget},
-    data: {widget, definition, dialog: false},
-    template: `<TsContain :pageState="{mode:'readonly',chartScope:{count:1,objectKey:'PRIVATE-DASH'}}">
-      <div slot="content"><DashboardWidget ref="box" :widget="widget" :widgetComponent="definition" :pageState="{order:0}"/>
+    data: {widget, definition, dialog: false, automatic, policy: {}},
+    template: `<TsContain :pageState="automatic ? {} : {mode:'readonly',chartScope:{editing:true,count:1,objectKey:'PRIVATE-DASH'}}">
+      <div slot="content"><DashboardWidget ref="box" mode="read" :widget="widget" :widgetComponent="definition" :pageState="automatic ? policy : {order:0}"/>
       <TsFormInput name="outside" value="PRIVATE-RIGHT"/>
       <TsDialog v-if="dialog" :isShow="true" :zindex="1600" title="modal"/></div></TsContain>`
   });
@@ -1505,6 +1505,7 @@ test('仪表板表格仅展示安全数据列，表头内部标识和敏感字�
 });
 
 test('仪表板自定义模板递归读取声明和选中项，排除敏感控件且不会重复输出', async () => {
+  global.GLOBAL_TABLESTRYLE = '';
   const Custom = {
     extends: load(widgetPath + 'charts/widget-base.js').WidgetBase,
     components: {...components, TsTable: load('resources/components/TsTable/TsTable.vue').default},
@@ -1546,8 +1547,8 @@ test('仪表板分片按完整行截断，保留所有组件摘要和同页流�
   const details = new Map([['R1', {rule: 'rule'}]]);
   const identity = {graphs: [['flow']], nodes: new Map([['R1', 'node']])};
   const rows = Array.from({length: 365}, (_, n) => [n, '中'.repeat(300)]);
-  const region = {chartScope: {objectKey: 'dashboard', count: 12}, charts: Array.from({length: 12}, (_, i) => ({
-    base: {type: 'line', title: '趋势' + i}, order: i, key: 'w' + i,
+  const region = {chartScopes: [{objectKey: 'dashboard', count: 12}], charts: Array.from({length: 12}, (_, i) => ({
+    owner: 'dashboard', base: {type: 'line', title: '趋势' + i}, order: i, key: 'w' + i,
     collect: () => ({status: 'ready', groups: [{columns: ['day', 'value'], rows}]})
   }))};
   const page = projectCharts(region, region, details, identity);
@@ -1626,4 +1627,175 @@ test('统计按展示范围和系列计算，只有明确日期才提供最新�
   const pie = getProvider({type: 'pie'})({chart, fields: fields('angleField', 'colorField')});
   assert.deepEqual(pie.groups[0].rows, [[1, 'A', 25], [3, 'B', 75]]);
   assert.equal(slices[0].angleField, 1);
+});
+
+
+test('普通展示页先加载再开启感知，图表与独立表单并存且不再取数', async () => {
+  const pending = await mountDashboard('line', {}, null, true);
+  await deliver(pending.shift(), 10);
+  const first = await dashboardRequest();
+  assert.equal(first.page.charts?.[0].status, 'ready');
+  assert.deepEqual(first.details.get('C1').rows, [['Monday', 11]]);
+  assert.equal(first.page.interactionMode, 'mixed');
+  assert.equal(first.page.forms[0].fields[0].name, 'outside');
+  assert.equal(first.page.forms[0].fields[0].writable, true);
+  assert.deepEqual((await dashboardRequest()).identity, first.identity);
+  vm.policy = {readable: false};
+  assert.equal((await dashboardRequest()).page.charts, undefined);
+  assert.equal(pending.length, 0);
+});
+
+// 挂载实际详情入口，分别控制仪表板和项目参数的响应顺序。
+async function mountDetail(rdm) {
+  Object.assign(Vue.prototype.$utils, {isValidDateTime: () => false, isValidTimeString: () => false});
+  global.localStorage = {};
+  Vue.prototype.$hasBack = () => false;
+  Vue.prototype.$AuthUtils = {hasRole: () => false};
+  const calls = [];
+  const boards = [];
+  const apps = [];
+  const query = () => new Promise(resolve => boards.push(resolve));
+  Vue.prototype.$api = {
+    dashboard: {dashboard: {getDashboard: query}},
+    rdm: {dashboard: {getDashboardById: query}, project: {
+      getProjectById: async() => ({Return: {}}),
+      getAppByProjectId: () => new Promise(resolve => apps.push(resolve))
+    }},
+    framework: {datawarehouse: {searchData(params) {
+      return new Promise(resolve => calls.push({params, resolve}));
+    }}}
+  };
+  route.params = {projectId: 11, appId: 22, id: 33};
+  const detail = load((rdm ? 'community-module/rdm/pages/project/viewtab/' : 'views/pages/') + 'dashboard/dashboard-detail.vue').default;
+  const DashboardWidget = {
+    ...load(widgetPath + 'dashboard-widget.vue').default,
+    components: {numberwidget: load(widgetPath + 'charts/original/number-widget.vue').default},
+    mounted() { this.resizeWidget({delay: 0}); }
+  };
+  await mount({...detail, components: {...components, ...detail.components, DashboardWidget}});
+  const board = (id, name) => ({Status: 'OK', Return: {id, name, widgetList: [{
+    uuid: 'PRIVATE-ID', name: '数量', type: 'number', i: 1, x: 0, y: 1, w: 3, h: 4, config: {},
+    dataType: 'dynamic', datasourceId: 21, fields: [{name: 'text', datasourceField: 1}, {name: 'number', datasourceField: 2}],
+    conditionList: [{id: 1, inputType: 'text', value: 'PRIVATE-FILTER'}]
+  }]}});
+  await new Promise(resolve => setImmediate(resolve));
+  return {calls, boards, apps, board};
+}
+
+test('系统详情拒绝旧响应，首次提问读取已加载数据，失败不回退旧画布', async () => {
+  const {boards, calls, board} = await mountDetail(false);
+  assert.equal((await dashboardRequest()).page.status, 'loading');
+  vm.id = 44;
+  vm.getDashboardById();
+  boards[1](board(44, '本周统计'));
+  await new Promise(resolve => setImmediate(resolve));
+  boards[0](board(33, '旧画布'));
+  await deliver(calls[0].resolve, 0);
+  const {page, details, identity} = await dashboardRequest();
+  assert.equal(identity.chartOwner, 44);
+  assert.equal(page.title, '本周统计');
+  assert.equal(page.interactionMode, 'readonly');
+  assert.equal(page.charts[0].status, 'ready');
+  assert.deepEqual(details.get('C1').rows[0], ['Monday', 0]);
+  assert.doesNotMatch(JSON.stringify([page, [...details]]), /PRIVATE|旧画布/);
+  assert.equal(calls.length, 1);
+  const failed = vm.getDashboardById();
+  boards[2]({Status: 'ERROR'});
+  await failed;
+  assert.equal((await dashboardRequest()).page.status, 'unavailable');
+  const empty = vm.getDashboardById();
+  boards[3]({Status: 'OK', Return: {id: 44, name: '空白', widgetList: []}});
+  await empty;
+  assert.equal((await dashboardRequest()).page.description, 'page.nodata');
+});
+
+test('RDM 项目参数缺失或请求失败时不使用无范围的数据，不再提示加载中', async () => {
+  for (const rejected of [true, false]) {
+    const {boards, apps, calls, board} = await mountDetail(true);
+    boards[0](board(33, '项目统计'));
+    const failure = new Error('项目参数加载失败');
+    apps[0](rejected ? Promise.reject(failure) : {});
+    await new Promise(resolve => setImmediate(resolve));
+    if (rejected) assert.equal(errors.pop(), failure);
+    const {page, details} = await dashboardRequest();
+    assert.equal(page.status, 'unavailable');
+    assert.equal(details.size, 0);
+    assert.equal(calls.length, 0);
+    vm.$destroy();
+  }
+});
+
+for (const boardFirst of [true, false]) {
+  test('RDM 详情两组参数就绪才取数，项目身份隔离，仪表板先返回=' + boardFirst, async () => {
+    const {boards, apps, calls, board} = await mountDetail(true);
+    const replies = [
+      () => boards[0](board(33, '项目统计')),
+      () => apps[0]({Return: [{type: 'task', id: 77, capabilities: ['WORK_ITEM']}]})
+    ];
+    if (!boardFirst) replies.reverse();
+    replies[0]();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 0);
+    assert.equal((await dashboardRequest()).page.status, 'loading');
+    replies[1]();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].params.conditionList[0].presetData.taskId, 77);
+    await deliver(calls[0].resolve, 9);
+    const first = await dashboardRequest();
+    assert.equal(first.page.charts[0].status, 'ready');
+    assert.equal(first.identity.chartOwner, '11/22/33');
+    assert.doesNotMatch(JSON.stringify([first.page, [...first.details]]), /PRIVATE|taskId|projectId/);
+    vm.projectId = 55;
+    assert.equal((await dashboardRequest()).page.status, 'unavailable');
+    assert.equal(calls.length, 1);
+  });
+}
+
+test('展示配置仅采集安全周期和唯一授权的筛选显示名，拒绝覆盖禁读项', async () => {
+  const pending = await mountDashboard('line', {
+    conditionList: [
+      {id: 1, inputType: 'timeselect', value: {timeRange: 7, timeUnit: 'day'}},
+      {id: 2, inputType: 'text', value: 'PRIVATE-TEXT'},
+      {id: 3, inputType: 'text', value: 'PRIVATE-SECRET'}
+    ],
+    sortList: [{fieldId: 2, type: 'DESC'}], limit: 15,
+    chartPolicy: {filters: {fake: {readable: true, displayOnly: true, fieldId: 2, label: '团队', displayValue: '自授权'}}}
+  }, null, true);
+  await deliver(pending.shift(), 2);
+  const first = await dashboardRequest();
+  const config = first.page.charts[0].config;
+  assert.deepEqual(config.filters, ['日期 last 7 day']);
+  assert.deepEqual(config.sort, ['数量 DESC']);
+  assert.equal(config.limit, 15);
+  const team = {readable: true, displayOnly: true, fieldId: 2, label: '团队', displayValue: '平台组'};
+  vm.policy = {chartPolicy: {filters: {team, secret: {...team, fieldId: 3, displayValue: '敏感内容'}}}};
+  const second = await dashboardRequest();
+  assert.deepEqual(second.page.charts[0].config.filters, ['日期 last 7 day', '团队 = 平台组']);
+  assert.doesNotMatch(JSON.stringify([second.page.charts, [...second.details]]), /PRIVATE|敏感内容|自授权/);
+  for (const displayValue of ['user#PRIVATE', 'https://example.test/?key=PRIVATE', ' 1234 ', ' ' + 'a'.repeat(32)]) {
+    vm.policy = {chartPolicy: {filters: {team: {...team, displayValue}}}};
+    assert.deepEqual((await dashboardRequest()).page.charts[0].config.filters, config.filters);
+  }
+  vm.policy = {chartPolicy: {filters: {team, ambiguous: team}}};
+  assert.deepEqual((await dashboardRequest()).page.charts[0].config.filters, config.filters);
+  vm.$refs.box.$refs.chart.tableData.theadList[1].pageState = {readable: false};
+  const denied = await dashboardRequest();
+  assert.equal(denied.details.size, 0);
+  assert.equal(denied.page.charts[0].summary, undefined);
+  assert.equal(pending.length, 0);
+});
+
+test('同页多画布按网格排序，重复或缺失主键不开放歧义明细', () => {
+  const {projectCharts} = load('resources/page-state/chart-state.js');
+  const identity = {nodes: new Map()};
+  const details = new Map();
+  const charts = [['a', 'x', 4], ['b', 'x', 1], ['a', 'x', 0], ['b', null, 3]].map(([owner, key, y]) => ({
+    owner, key, base: {grid: {y}}, collect: () => ({status: 'ready', groups: [{columns: ['值'], rows: [[y]]}]})
+  }));
+  const page = projectCharts({charts}, {}, details, identity);
+  assert.deepEqual(page.charts.map(chart => chart.grid.y), [0, 1, 3, 4]);
+  assert.deepEqual(page.charts.map(chart => chart.summary.includedCount), [0, 1, 0, 0]);
+  assert.deepEqual(identity.nodes.get('C1'), ['charts', 'b', 'x', 0, 0]);
+  assert.equal(details.size, 1);
 });

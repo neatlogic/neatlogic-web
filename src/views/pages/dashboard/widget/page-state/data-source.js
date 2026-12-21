@@ -29,8 +29,8 @@ function input(vm) {
 
 // 每次读取创建独立票据，连同请求发出时的参数一起固定，覆盖 A → B → A 的情况。
 export function beginData(vm, source) {
-  // 预览页和其他复用图表的页面没有画布顺序声明，不记录查询输入。
-  if (!Number.isInteger(vm.$parent?.pageState?.order)) return;
+  // 局部接入的组件在原有加载路径记录来源，顺序与用户何时开启感知均不影响归属。
+  if (!vm.$parent?.$options.nlPageChart) return;
   const ticket = {source, input: input(vm), status: 'loading'};
   requests.set(vm, ticket);
   return ticket;

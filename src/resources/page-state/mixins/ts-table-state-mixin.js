@@ -102,7 +102,17 @@ export default {
         ctx.region.status = 'loading';
         return null;
       }
-      const columns = this.nlPageGetVisibleColumns(false, config.columns ?? ctx.tableColumns?.get(this));
+      // 图表的安全列范围不能被内部表格的列声明放宽，也不使用内部键补全缺失标签。
+      const chartColumns = ctx.tableColumns?.get(this);
+      let columns = this.nlPageGetVisibleColumns(false, config.columns ?? chartColumns);
+      if (ctx.inChart) {
+        const heads = this.nlPageGetColumnList();
+        columns = columns.filter(({index}) => {
+          const head = heads[index];
+          return stateText(head.title) && head.pageState?.readable !== false && head.pageState?.includeValue !== false &&
+            (!chartColumns || chartColumns.includes(head.key));
+        });
+      }
       const selected = this.nlPageGetSelection();
       const rows = this.nlPageGetDisplayRows(ctx, selected);
       if (!rows) {

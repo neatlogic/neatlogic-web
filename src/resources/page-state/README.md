@@ -199,7 +199,7 @@ TsTable 默认按展示列的键、标题及类型筛选名称、类型、状态
 
 ## 混合页面与流程图
 
-- 顶层按类型组织，支持 `forms`、`tables`、`graphs`、`charts`，空分类省略。仪表板分析轮次仅允许只读分类。只有可写表单字段允许填写。公共组件优先提供能力，页面用 pageState 补充语义，特殊画布才扩展专属 Mixin。方法用 nlPage 前缀，禁止增加 watch、$watch、MutationObserver 或轮询。
+- 顶层按类型组织，支持 `forms`、`tables`、`graphs`、`charts`，空分类省略。图表与表单可以共存，图表不提供写入能力。只有可写表单字段允许填写。公共组件优先提供能力，页面用 pageState 补充语义，特殊画布才扩展专属 Mixin。方法用 nlPage 前缀，禁止增加 watch、$watch、MutationObserver 或轮询。
 - 流程编辑器通过 pageState.graphId 声明画布。提问时读取当前节点和有向连线，为节点分配图内编号；配置弹窗通过 pageState.relatedGraph 关联唯一画布，仅保留图。未确认的规则不进入详情，pendingChanges 提示用户存在草稿。
 - 节点定义在 nlPageStateMixins 中声明带 key 和 nlPageGetState 的投影。ElementStateFactory 按基础、类型、处理器组合，同名项由具体处理器覆盖。条件和脚本与其他节点采用相同协议。仅投影授权字段，不传原始配置、画布实例、身份凭证或业务主键，不执行脚本。
 - 提问请求中的 pageContext 保留结构、availableDetails 和本轮 ref。另传 pageDetails（ref 对应的全部已授权内容），单项 30 KiB、合计 1 MiB，超限拒绝保存。pageIdentity、pageNodeKeys 用 SHA-256 摘要关联页面和节点，不传原始主键。画布通过 pageState.objectKey 声明稳定对象标识，nlPageAddGraph 第三个参数传入 objectKey 与按节点顺序排列的 nodeKeys。模型先接收结构，再按需读取详情。浏览器内存保存独立详情副本，page_operation 的 read_details 每次按 1 至 16 个引用读取，不支持对象路径或额外查询。快照与每次详情回执各限 32 KiB，图结构超限时报错。表单联动不替换只读快照，结束、停止、切换路由或会话后释放详情。脚本可能包含业务数据，启用前请检查内容。
@@ -224,7 +224,24 @@ orange:N5
 
 ### 仪表板组件的只读感知
 
-[dashboard-edit](../../views/pages/dashboard/dashboard-edit.vue) 在 TsContain 上声明 `mode: 'readonly'`、`viewMode: 'grid-12'` 和 `chartScope: {objectKey, count}`。画布上的 DashboardWidget 通过 `pageState.order` 标记摆放顺序并局部接入 [DashboardWidgetStateMixin](../../views/pages/dashboard/widget/page-state/dashboard-widget-state-mixin.js)。预览页、组件库与侧栏不登记图表。提问时只读取活动层，弹窗不继承背景仪表板。
+[DashboardWidgetStateMixin](../../views/pages/dashboard/widget/page-state/dashboard-widget-state-mixin.js) 在组件内局部注册，普通展示页无需声明画布或顺序。按显式顺序或网格的纵横坐标排列，缺少网格时省略位置。只在提问时投影当前活动层，禁读组件整棵子树跳过，弹窗不继承背景图表。
+
+- 系统和 RDM 详情页通过 [dashboardView](../../views/pages/dashboard/widget/page-state/dashboard-view.js) 声明标题、加载状态及画布对象。RDM 按项目、应用和仪表板隔离，等预设参数齐全再挂载。未声明对象时按页面挂载实例临时隔离。组件主键缺失或同画布内重复时仅保留摘要。
+- [dashboard-edit](../../views/pages/dashboard/dashboard-edit.vue) 显式声明 `mode: 'readonly'` 和 `chartScope: {editing: true, objectKey, count}`。只有编辑画布使用编辑配置投影，全屏展示不改变策略。组件的 `pageState.order` 只负责排序。
+- 普通展示页默认只提供通过检查的展示值、字段标签、时间范围、排序方向、查询上限和刷新间隔。图表组件上的 `pageState.chartPolicy` 或可信组件定义可按下例声明例外。字段必须唯一对应，显示名由业务代码按权限从已加载数据提供。不得直接绑定保存的模板、用户输入或接口原始对象。敏感与禁读规则始终优先。
+
+```js
+// teamFieldId 和 teamLabel 只从当前已确认的业务选择中取值。
+const pageState = {
+  chartPolicy: {
+    filters: {
+      teamScope: {fieldId: teamFieldId, label: this.$t('page.team'), displayValue: teamLabel, readable: true, displayOnly: true}
+    }
+  }
+};
+```
+
+同一活动层的外部表单与图表分别进入 `forms[]` 和 `charts[]`。有独立授权的可写字段时使用 `mixed`，否则为 `readonly`。图表轮次仅装配 `page_operation`，不启用技能、附件、文档、MCP 或额外检索。表单联动只回传更新后的字段，字段失效立即撤销权限。图表及授权明细保持提问时的版本，下轮重新采集。
 
 1. 新增组件时，在[组件策略注册表](../../views/pages/dashboard/widget/page-state/providers/index.js) 复用同类策略，特殊组件可在自身定义提供 `nlPageRead`。由策略返回状态、统计和若干组 `{columns, rows}`，每行只含与列对应的安全展示标量。未注册类型保留位置和类型并标记 `unavailable`。公共层无需判断业务路由或图表类型。
 2. 数据来源由 WidgetBase 在原有加载路径记录。只在提问时比对字段、筛选和请求归属。使用渲染结果，禁止重新求值有副作用的聚合、主动查询或添加监听。配置变化即提供最新安全配置，刷新中、请求乱序、失败、示例和空结果都不附旧值。时钟和粒子背景只提供展示用途。

@@ -1,7 +1,7 @@
 <!--仪表板详情 -->
 <template>
   <div>
-    <TsContain border="border" :hasContentPadding="false">
+    <TsContain :pageState="nlPageView" border="border" :hasContentPadding="false">
       <template v-slot:navigation>
         <span v-if="$hasBack()" class="tsfont-left text-action" @click="$back()">{{ $getFromPage() }}</span>
       </template>
@@ -66,6 +66,7 @@
 </template>
 
 <script>
+import {dashboardView, loadDashboard} from '@/views/pages/dashboard/widget/page-state/dashboard-view.js';
 import VueGridLayout from 'vue-grid-layout';
 import screenfull from '@/resources/assets/js/screenfull.js';
 import { WIDGETS } from './widget/widget-list.js';
@@ -98,13 +99,7 @@ export default {
   },
   methods: {
     getDashboardById() {
-      if (this.id) {
-        this.$api.dashboard.dashboard.getDashboard(this.id).then(res => {
-          if (res.Status == 'OK') {
-            this.dashboard = res.Return;
-          }
-        });
-      }
+      if (this.id) return loadDashboard(this, () => this.$api.dashboard.dashboard.getDashboard(this.id));
     },
     getWidgetResizeStatusByUuid() {
       return this.isWindowReszing;
@@ -152,7 +147,15 @@ export default {
       }
     }
   },
-  computed: {},
+  computed: {
+    // 详情与同一仪表板的编辑画布共用稳定对象标识。
+    nlPageOwner() {
+      return this.id;
+    },
+    nlPageView() {
+      return dashboardView(this);
+    }
+  },
   watch: {}
 };
 </script>

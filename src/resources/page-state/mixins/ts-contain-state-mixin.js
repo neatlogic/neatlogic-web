@@ -72,8 +72,14 @@ export default {
         for (const key of ['title', 'description', 'viewMode']) {
           if (!meta[key] && config[key]) meta[key] = stateText(config[key]);
         }
-        if (config.chartScope) meta.chartScope = config.chartScope;
+        if (config.chartScope && !ctx.formsOnly) {
+          // 当前作用域随组件出栈还原，不能把同层其他容器登记到该画布。
+          ctx.chartScope = config.chartScope;
+          if (!meta.chartScopes) meta.chartScopes = [];
+          meta.chartScopes.push(config.chartScope);
+        }
         if (config.loading) meta.status = 'loading';
+        else if (config.unavailable) meta.status = 'unavailable';
         else if (config.available === false) meta.status = 'unsupported';
         if (config.mode === 'readonly') ctx.readonly = true;
       }

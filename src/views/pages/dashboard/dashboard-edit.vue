@@ -579,7 +579,7 @@ export default {
         description: count ? undefined : this.$t('page.nodata'),
         loading: this.isLoading,
         available: !this.id || !!this.dashboard.id,
-        chartScope: {objectKey: this.dashboard.id || this._nlPageDraft, count}
+        chartScope: {editing: true, objectKey: this.dashboard.id || this._nlPageDraft, count}
       };
     },
     getWidgetByType() {
