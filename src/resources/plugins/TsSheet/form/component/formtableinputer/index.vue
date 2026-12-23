@@ -592,7 +592,10 @@ export default {
         const validateList = this.validateMap[key].validateList;
         if (!this.$utils.isEmpty(validateList)) {
           const required = validateList.some(rule => rule === 'required' || rule?.name === 'required' || rule?.required === true);
-          const empty = row[key] == null || row[key] === '' || (Array.isArray(row[key]) && row[key].length === 0);
+          // 必填下拉框清空后，单选返回空对象，多选返回空数组，均按未填写处理。
+          const empty = required && this.validateMap[key].handler === 'formselect'
+            ? this.$utils.isEmpty(row[key])
+            : row[key] == null || row[key] === '' || (Array.isArray(row[key]) && row[key].length === 0);
           isValid = empty ? !required : this.$utils.validParamValue(row[key], validateList);
         }
       }
@@ -688,6 +691,7 @@ export default {
         }
         if (!this.$utils.isEmpty(validateList)) {
           this.validateMap[d.uuid] = {
+            handler: d.handler, // 区分下拉框，保留其他列的空值判断逻辑
             label: d.label,
             validateList: validateList
           };
