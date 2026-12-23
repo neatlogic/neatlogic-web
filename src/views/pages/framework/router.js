@@ -46,9 +46,6 @@ const BatchUpgrade = () => import('./tagent/tagent/batch-upgrade.vue'); // tagen
 const InstallationPackage = () => import('./tagent/tagent/installation-package.vue'); // tagent管理/安装包管理
 const runnerManage = () => import('./runner/runner-manage.vue'); // runner管理
 
-const threadpool = () => import('@/views/pages/framework/healthcheck/threadpool.vue');
-const sqldump = () => import('./healthcheck/sqldump.vue');
-const databaseFragment = () => import('./healthcheck/database-fragment.vue');
 const selfCheckScenarioManage = () => import('./selfcheck/scenario-manage.vue');
 const selfCheckScenarioEdit = () => import('./selfcheck/scenario-edit.vue');
 const selfCheckScenarioRun = () => import('./selfcheck/scenario-run.vue');
@@ -64,12 +61,9 @@ const moduleManage = () => import('./module/module-manage.vue');
 const batchOperation = () => import('./tagent/tagent/batch-operation.vue'); // 批量操作
 const databaseViewManage = () => import('./databaseview/databaseview-manage.vue'); //重建视图
 const tenantConfigManage = () => import('./tenantconfig/tenantconfig-manage.vue'); // 租户配置信息管理
-const serverManage = () => import('./server/server-manage.vue'); // 服务器管理
 const extramenuManage = () => import('./extramenu/extramenu-manage.vue'); //菜单管理
 const regionManage = () => import('./region/region-manage.vue'); //地域管理
 const homepageManage = () => import('./homepage/homepage-manage.vue'); //首页管理
-const changelogAuditManage = () => import('./changelogaudit/changelogaudit-manage.vue'); //数据库变更记录
-const logManage = () => import('./log/log-manage.vue'); //查看日志
 
 import { $t } from '@/resources/init.js';
 import { config } from './config.js';
@@ -687,66 +681,6 @@ let routerList = [
     }
   },
   {
-    path: '/server-manage',
-    name: 'server-manage',
-    component: serverManage,
-    meta: {
-      title: $t('router.framework.servermanage'),
-      ismenu: true,
-      icon: 'tsfont-adapter',
-      authority: 'ADMIN',
-      type: 'healthcheck'
-    }
-  },
-  {
-    path: '/threadpool',
-    name: 'threadpool',
-    component: threadpool,
-    meta: {
-      title: $t('router.framework.threadpool'),
-      ismenu: true,
-      icon: 'tsfont-accessendpoint',
-      authority: 'ADMIN',
-      type: 'healthcheck'
-    }
-  },
-  {
-    path: '/sqldump',
-    name: 'sqldump',
-    component: sqldump,
-    meta: {
-      title: $t('router.framework.sqldump'),
-      ismenu: true,
-      icon: 'tsfont-sla',
-      authority: 'ADMIN',
-      type: 'healthcheck'
-    }
-  },
-  {
-    path: '/databasefragment',
-    name: 'databasefragment',
-    component: databaseFragment,
-    meta: {
-      title: $t('router.framework.databasefragment'),
-      ismenu: true,
-      icon: 'tsfont-plugin',
-      authority: 'ADMIN',
-      type: 'healthcheck'
-    }
-  },
-  {
-    path: '/changelogaudit-manage',
-    name: 'changelogAuditManage',
-    component: changelogAuditManage,
-    meta: {
-      title: $t('router.framework.changelogaudit'),
-      ismenu: true,
-      icon: 'tsfont-formstaticlist',
-      authority: 'ADMIN',
-      type: 'healthcheck'
-    }
-  },
-  {
     path: '/scenario-manage',
     name: 'scenario-manage',
     component: selfCheckScenarioManage,
@@ -837,18 +771,6 @@ let routerList = [
       icon: 'tsfont-home',
       authority: 'HOME_PAGE_MODIFY',
       type: 'others'
-    }
-  },
-  {
-    path: '/log-manage',
-    name: 'logManage',
-    component: logManage,
-    meta: {
-      title: $t('router.framework.log'),
-      ismenu: true,
-      icon: 'tsfont-history',
-      authority: 'ADMIN',
-      type: 'healthcheck'
     }
   }
 ];

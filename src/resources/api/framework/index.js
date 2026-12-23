@@ -23,7 +23,6 @@ import tagent from './tagent/tagent'; // tagent管理
 import runner from './tagent/runner'; // runner组管理
 import mq from './mq/mq';//消息队列
 import fulltextindex from './fulltextindex/fulltextindex';//全局检索
-import healthcheck from './healthcheck/healthcheck';//健康检查
 import datawarehouse from './datawarehouse/datawarehouse';//数据仓库
 import theme from './theme/theme';//主题定制
 import auditconfig from './auditconfig/auditconfig';//审计配置
@@ -33,13 +32,10 @@ import license from './license/license';//许可管理
 import globallock from './globallock/globallock';//全局锁
 import databaseview from './databaseview/databaseview';//重建数据库视图
 import tenantconfig from './tenantconfig/tenantconfig';//租户配置信息
-import server from './server/server';// 服务器
 import wechat from './wechat/wechat';// 企业微信
 import extramenu from './extramenu/extramenu'; //附加菜单
 import region from './region/region';//地域管理
 import homepage from './homepage/homepage';//默认首页
-import changelogaudit from './changelogaudit/changelogaudit';//数据库变更记录
-import log from './log/log';// 查看日志
 import selfcheck from './selfcheck/selfcheck';// 功能自检
 export default {
   role,
@@ -64,7 +60,6 @@ export default {
   fulltextindex,
   theme,
   runner,
-  healthcheck,
   datawarehouse,
   auditconfig,
   file,
@@ -73,13 +68,10 @@ export default {
   globallock,
   databaseview,
   tenantconfig,
-  server,
   wechat,
   extramenu,
   region,
   homepage,
-  changelogaudit,
-  log,
   loginaudit,
   userexportfile,
   selfcheck
