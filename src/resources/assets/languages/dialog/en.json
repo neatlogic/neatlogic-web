@@ -78,7 +78,6 @@
     "unbindconfirm": "Are you sure you want to unbind?",
     "surepublishthenewversion": "Are you sure you want to publish the new version?",
     "executeconfirm": "Are you sure you want to execute automated collection with this configuration?",
-    "rebuildtableconfirm": "Are you sure you want to rebuild table {target}?",
     "executeaction": "Are you sure you want to perform the following actions?",
     "deleterowdata": "Are you sure you want to delete this row?",
     "deleteselectdata": "Are you sure you want to delete the selected data?",

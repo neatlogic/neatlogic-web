@@ -78,7 +78,6 @@
     "unbindconfirm": "是否确认解除绑定？",
     "surepublishthenewversion": "是否确认发布新版本？",
     "executeconfirm": "是否确认使用此配置执行自动采集？",
-    "rebuildtableconfirm": "是否确认重建表：{target}？",
     "executeaction": "是否确认执行以下操作？",
     "deleterowdata": "是否确认删除该行数据？",
     "deleteselectdata": "是否确认删除选中数据？",
