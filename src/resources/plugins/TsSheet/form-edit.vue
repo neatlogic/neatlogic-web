@@ -149,14 +149,14 @@
               </div>
               <div v-if="!processTaskId" class="action-item">
                 <Button
-                  :loading="isSaving || isCheckingSave"
+                  :loading="isSaving"
                   type="primary"
                   ghost
                   @click.stop="saveForm('saveother')"
                 >{{ $t('term.framework.saveothernewversion') }}</Button>
               </div>
               <div v-if="!processTaskId" class="action-item last">
-                <Button type="primary" :loading="isSaving || isCheckingSave" @click.stop="handleSaveForm()">{{ $t('page.save') }}</Button>
+                <Button type="primary" :loading="isSaving" @click.stop="saveForm()">{{ $t('page.save') }}</Button>
               </div>
             </template>
             <template v-else>
@@ -341,7 +341,6 @@
 <script>
 let needToChangeVersion = {};
 import subformconfig from './subformconfig.vue';
-import $frameworkUtils from '@/views/pages/framework/matrix/utils/utils';
 import download from '@/resources/mixins/download.js';
 import { FORMITEMS, FORMITEM_CATEGORY } from './form/formitem-list.js';
 
@@ -421,8 +420,7 @@ export default {
       isShowExtendConfigDialog: false,
       extendConfigList: [],
       processTaskId: null, //工单id
-      isSaving: false,
-      isCheckingSave: false
+      isSaving: false
     };
   },
   beforeCreate() {},
@@ -869,12 +867,11 @@ export default {
       }
       return this.showActiveTooltip;
     },
-    handleActiveFormVersion(uuid) {
-      // 处理激活表单版本
-      if (this.showActiveTooltip) {
+    activeFormVersion(uuid) {
+      if (!uuid || uuid == this.activeVersionUuid || this.isSaving || this.showActiveTooltip) {
         return;
       }
-      this.$api.framework.form.setFormActionVersion({ uuid: this.formUuid, versionUuid: uuid }).then(res => {
+      return this.$api.framework.form.setFormActionVersion({ uuid: this.formUuid, versionUuid: uuid }).then(res => {
         if (res.Status == 'OK') {
           this.activeVersionUuid = uuid;
           this.versionList.forEach(item => {
@@ -884,53 +881,6 @@ export default {
           this.$Message.success(this.$t('message.executesuccess'));
         }
       });
-    },
-    activeFormVersion(uuid) {
-      //激活表单版本
-      if (uuid && uuid == this.activeVersionUuid) {
-        return;
-      }
-      this.handleSaveForm(uuid);
-    },
-    async handleSaveForm(uuid) {
-      // 检查当前表单是否有被进行中的工单引用，若被引用，需要弹窗二次确认
-      if (this.isSaving || this.isCheckingSave) return false;
-      this.isCheckingSave = true;
-      try {
-        const isTip = await $frameworkUtils.isDependency(this.formUuid, 'form');
-        if (isTip) {
-          const confirmed = await new Promise(resolve => {
-            this.$createDialog({
-              title: this.$t('page.tip'),
-              content: this.$t('dialog.content.updateformflowtip'),
-              'on-ok': vnode => {
-                resolve(true);
-                vnode.isShow = false;
-              },
-              'on-close': () => resolve(false)
-            });
-          });
-          if (!confirmed) {
-            // 取消之后，激活状态变成修改之前状态
-            if (uuid) {
-              this.versionList &&
-                this.versionList.forEach(item => {
-                  if (item && item.uuid == uuid) {
-                    item.isActive = item.isActive ? 0 : 1;
-                  }
-                });
-            }
-            return false;
-          }
-        }
-        if (uuid) {
-          return await this.handleActiveFormVersion(uuid); // 处理激活表单版本
-        } else {
-          return await this.saveForm(); // 保存表单
-        }
-      } finally {
-        this.isCheckingSave = false;
-      }
     },
     delVersionModal(uuid, version) {
       if (uuid && this.activeVersionUuid == uuid) {
