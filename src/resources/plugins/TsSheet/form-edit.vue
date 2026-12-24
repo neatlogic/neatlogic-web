@@ -27,16 +27,18 @@
                 <DropdownMenu slot="list">
                   <DropdownItem
                     v-for="item in versionList"
-                    :key="item.id"
+                    :key="item.uuid"
+                    :disabled="isVersionBusy"
                     :class="['version-li', { selected: currentVersion.uuid == item.uuid }]"
                     @click.native="changeVersion(item.uuid, item.version)"
                   >
                     {{ item.version }}
-                    <span :class="['span-activeText', { active: item.isActive === 1 }]" @mouseenter="currentVersion.uuid == item.uuid && haveChangeData()">
-                      {{ item.isActive === 1 ? $t('page.isactived') : $t('page.unactived') }}
+                    <span :class="['span-activeText', { active: item.uuid === activeVersionUuid }]" @mouseenter="currentVersion.uuid == item.uuid && haveChangeData()">
+                      {{ item.uuid === activeVersionUuid ? $t('page.isactived') : $t('page.unactived') }}
                       <i-switch
                         v-model="item.isActive"
-                        :disabled="item.isActive === 1 || (currentVersion.uuid == item.uuid && currentVersion.uuid && showActiveTooltip) ? true : false"
+                        :disabled="isVersionBusy || item.uuid === activeVersionUuid || (currentVersion.uuid === item.uuid && showActiveTooltip)"
+                        :loading="activatingVersionUuid === item.uuid"
                         :true-value="1"
                         :false-value="0"
                         class="label-right"
@@ -46,7 +48,7 @@
                       />
                     </span>
                     <span
-                      v-if="item.isActive !== 1"
+                      v-if="item.uuid !== activeVersionUuid && !isVersionBusy"
                       class="tsfont-trash-o"
                       :title="$t('term.autoexec.deletedversion')"
                       @click.stop="delVersionModal(item.uuid, item.version)"
@@ -133,13 +135,13 @@
                       <div
                         :title="showActiveTooltip ? $t('message.framework.activedversiontip') : ''"
                         class="action-item tsfont-check-square-o"
-                        :class="activeVersionUuid == currentVersion.uuid && currentVersion.uuid ? 'disable' : ''"
+                        :class="{ disable: isVersionBusy || activeVersionUuid === currentVersion.uuid }"
                         @click="activeFormVersion(currentVersion.uuid)"
                         @mouseenter="haveChangeData"
                       >{{ $t('page.enable') }}</div>
                     </DropdownItem>
                     <DropdownItem v-if="!processTaskId">
-                      <span class="action-item tsfont-trash-o" :class="activeVersionUuid == currentVersion.uuid && currentVersion.uuid ? 'disable' : ''" @click="delVersionModal(currentVersion.uuid, currentVersion.text)">{{ $t('page.delete') }}</span>
+                      <span class="action-item tsfont-trash-o" :class="{ disable: isVersionBusy || activeVersionUuid === currentVersion.uuid }" @click="delVersionModal(currentVersion.uuid, currentVersion.text)">{{ $t('page.delete') }}</span>
                     </DropdownItem>
                     <DropdownItem>
                       <span class="action-item tsfont-chart-table" @click="addExtendConfig()">{{ $t('page.addextenddata') }}</span>
@@ -150,13 +152,19 @@
               <div v-if="!processTaskId" class="action-item">
                 <Button
                   :loading="isSaving"
+                  :disabled="!!activatingVersionUuid"
                   type="primary"
                   ghost
                   @click.stop="saveForm('saveother')"
                 >{{ $t('term.framework.saveothernewversion') }}</Button>
               </div>
               <div v-if="!processTaskId" class="action-item last">
-                <Button type="primary" :loading="isSaving" @click.stop="saveForm()">{{ $t('page.save') }}</Button>
+                <Button
+                  type="primary"
+                  :loading="isSaving"
+                  :disabled="!!activatingVersionUuid"
+                  @click.stop="saveForm()"
+                >{{ $t('page.save') }}</Button>
               </div>
             </template>
             <template v-else>
@@ -399,6 +407,7 @@ export default {
       versionList: [],
       currentVersion: { uuid: '', text: '' },
       activeVersionUuid: '', //激活版本uuid
+      activatingVersionUuid: null,
       referenceCount: 0, //引用列表个数
       isActive: 1, //表单激活，不会涉及到表单版本激活
       isnew: false, //标志是否是新建的表单
@@ -587,7 +596,7 @@ export default {
       this.isPreviewShow = false;
     },
     async saveForm(type) {
-      if (this.isSaving) return false;
+      if (this.isVersionBusy) return false;
       //type 值为saveother(另存为)  exportFile(导出的保存)  upload(导入数据)
       let isSuccess = false;
       if (this.valid()) {
@@ -661,11 +670,14 @@ export default {
               this.$set(this.formData.formConfig, key, this.$utils.deepClone(formConfig[key]));
             });
             if (type == 'saveother' || !(this.formUuid && this.currentVersion.uuid)) {
-              //this.formUuid为空代表从其他地方跳过来进行新增
+              // 首次保存的版本自动激活，另存为新版本时保留原激活版本。
+              if (!this.activeVersionUuid && !this.currentVersion.uuid) {
+                this.activeVersionUuid = res.Return.currentVersionUuid;
+              }
               this.currentVersion.uuid = res.Return.currentVersionUuid;
               this.currentVersion.text = res.Return.currentVersion;
               this.versionList.unshift({
-                isActive: this.formUuid && this.currentVersion.uuid ? 1 : 0,
+                isActive: this.activeVersionUuid === this.currentVersion.uuid ? 1 : 0,
                 uuid: res.Return.currentVersionUuid,
                 version: res.Return.currentVersion
               });
@@ -827,6 +839,7 @@ export default {
       window.open(HOME + '/framework.html#/form-edit-old?uuid=' + this.formUuid + '&currentVersionUuid=' + this.currentVersion.uuid, '_blank');
     },
     changeVersion(uuid, text) {
+      if (this.isVersionBusy) return;
       //改变版本时触发事件
       let formConfig = this.$refs.sheet && this.$refs.sheet.getFormConfig();
       this.currentFormItem = null;
@@ -867,23 +880,37 @@ export default {
       }
       return this.showActiveTooltip;
     },
-    activeFormVersion(uuid) {
-      if (!uuid || uuid == this.activeVersionUuid || this.isSaving || this.showActiveTooltip) {
-        return;
-      }
-      return this.$api.framework.form.setFormActionVersion({ uuid: this.formUuid, versionUuid: uuid }).then(res => {
-        if (res.Status == 'OK') {
-          this.activeVersionUuid = uuid;
-          this.versionList.forEach(item => {
-            item.isActive === 1 && (item.isActive = 0);
-            item.uuid == uuid && (item.isActive = 1);
-          });
-          this.$Message.success(this.$t('message.executesuccess'));
-        }
+    syncActiveVersion() {
+      this.versionList.forEach(item => {
+        item.isActive = item.uuid === this.activeVersionUuid ? 1 : 0;
       });
     },
+    async activeFormVersion(uuid) {
+      if (!uuid || uuid === this.activeVersionUuid || this.isVersionBusy || this.showActiveTooltip) {
+        // 开关先更新 v-model，再触发 on-change。被拦截时也要恢复开关。
+        this.$nextTick(() => this.syncActiveVersion());
+        return false;
+      }
+      this.activatingVersionUuid = uuid;
+      try {
+        const res = await this.$api.framework.form.setFormActionVersion({ uuid: this.formUuid, versionUuid: uuid });
+        if (!res || res.Status !== 'OK') {
+          this.$Message.error((res && res.Message) || this.$t('message.executefailed'));
+          return false;
+        }
+        this.activeVersionUuid = uuid;
+        this.$Message.success(this.$t('message.executesuccess'));
+        return true;
+      } catch (error) {
+        // 请求异常由全局 HTTP 拦截器提示。
+        return false;
+      } finally {
+        this.activatingVersionUuid = null;
+        this.syncActiveVersion();
+      }
+    },
     delVersionModal(uuid, version) {
-      if (uuid && this.activeVersionUuid == uuid) {
+      if (this.isVersionBusy || (uuid && this.activeVersionUuid == uuid)) {
         return;
       }
       this.$createDialog({
@@ -1127,6 +1154,9 @@ export default {
   },
   filter: {},
   computed: {
+    isVersionBusy() {
+      return this.isSaving || !!this.activatingVersionUuid;
+    },
     currentFormItemError() {
       if (this.currentFormItem && this.errorData && this.errorData.hasOwnProperty(this.currentFormItem.uuid)) {
         return this.errorData[this.currentFormItem.uuid];
