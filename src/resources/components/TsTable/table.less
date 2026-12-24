@@ -406,15 +406,17 @@
           filter: blur(4px);
           z-index: -1;
         }
-        // &:before{
-        //   content:'';
-        //   position: absolute;
-        //   top: 0;
-        //   bottom: 0;
-        //   left: -8px;
-        //   right: 0;
-        //   filter: blur(4px);
-        // }
+        // 渐变只覆盖操作栏左侧，不拦截相邻单元格的点击。收起或无操作时宽度随列表归零。
+        &:before {
+          content: '';
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          right: 100%;
+          width: 100%;
+          max-width: 24px;
+          pointer-events: none;
+        }
         li {
           list-style: none;
           padding: 8px 16px;

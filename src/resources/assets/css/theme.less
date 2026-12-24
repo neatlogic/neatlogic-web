@@ -498,6 +498,20 @@
     }
   }
 
+  // 操作栏与渐变终点使用同一底色，旧浏览器先用 Less 编译出的固定颜色。
+  .table-action-background(@base; @color: @base) {
+    background: @base;
+    &:before {
+      background-image: linear-gradient(to right, fade(@base, 0%), @base);
+    }
+    & when not (@color = @base) {
+      background: @color;
+      &:before {
+        background-image: linear-gradient(to right, fade(@base, 0%), @color);
+      }
+    }
+  }
+
   //表格嵌表格，内层表格样式
   .inner-table {
     > .tstable-container,
@@ -514,10 +528,12 @@
           th,
           td,
           .tstable-main,
-          .action-bg,
-          .tstable-action-ul,
-          .tstable-action-ul:before {
+          .action-bg {
             background: @bg-grey-hover !important;
+          }
+
+          .tstable-action-ul {
+            .table-action-background(@bg-grey-hover) !important;
           }
 
           th:not(.th-selection) {
@@ -692,46 +708,42 @@
 
         > tr {
           &.selected {
+            background: @primary-grey !important;
             background: var(--primary-grey, @primary-grey) !important;
 
             .action-bg {
+              background: @primary-grey !important;
               background: var(--primary-grey, @primary-grey) !important;
             }
 
             .tstable-action {
               .tstable-action-ul {
-                background: var(--primary-grey, @primary-grey) !important;
+                .table-action-background(@primary-grey; var(--primary-grey, @primary-grey)) !important;
 
                 .mask {
                   background: var(--primary-grey, @primary-grey) !important;
                 }
-
-                // &:before{
-                //   background: var(--primary-grey, @primary-grey) !important;
-                // }
               }
             }
           }
 
           &:hover,
           &.selected:hover {
+            background: @table-hover-color;
             background: @td-hover-bg-color;
 
             .action-bg {
+              background: @table-hover-color;
               background: @td-hover-bg-color;
             }
 
             .tstable-action {
               .tstable-action-ul {
-                background: @td-hover-bg-color;
+                .table-action-background(@table-hover-color; @td-hover-bg-color);
 
                 .mask {
                   background: @td-hover-bg-color !important;
                 }
-
-                // &:before{
-                //   background: @td-hover-bg-color;
-                // }
 
                 li {
                   &.disable {
@@ -832,7 +844,7 @@
 
               .tstable-action {
                 .tstable-action-ul {
-                  background: @td-bg-color;
+                  .table-action-background(@td-bg-color);
 
                   li {
                     &.disable {
