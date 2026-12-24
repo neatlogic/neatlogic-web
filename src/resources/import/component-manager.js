@@ -90,6 +90,16 @@ class ComponentManager {
       return this.categoryConfig['_template'][name];
     };
   }
+  /** 仅保存第三方助手组件，重复注册时以最后一次为准，不在注册阶段加载 SDK。 */
+  static registerThirdPartyAiAssistant(component) {
+    this.registerVueTemplate('third-party-ai-assistant', component);
+  }
+
+  /** 供公共布局读取唯一的第三方助手，未注册时返回空值。 */
+  static getThirdPartyAiAssistant() {
+    return this.getVueTemplate('third-party-ai-assistant') || null;
+  }
+
   /**
    * 新注册组件方法
    * @param {string} name 分类名称，如：timeLine、taskDetail、stepLog等

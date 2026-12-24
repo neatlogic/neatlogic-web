@@ -34,9 +34,13 @@
       </div>
     </div>
     <LicenseValidator></LicenseValidator>
+    <!-- 助手跟随已授权的公共布局，隐藏导航或切换业务路由时保留实例。 -->
+    <component :is="thirdPartyAiAssistant" v-if="thirdPartyAiAssistant"></component>
   </div>
 </template>
 <script>
+import ComponentManager from '@/resources/import/component-manager.js';
+
 export default {
   name: 'ModuleBaseLayout',
   provide() {
@@ -129,6 +133,10 @@ export default {
     }
   },
   computed: {
+    // 模块注册在布局创建前完成，未注册时不创建组件。
+    thirdPartyAiAssistant() {
+      return ComponentManager.getThirdPartyAiAssistant();
+    },
     isHiddenTopnavLeftmenu() {
       return this.isRouteOptionTrue('hidden-topnav-leftmenu');
     },
