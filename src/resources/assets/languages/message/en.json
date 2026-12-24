@@ -104,8 +104,6 @@
     "atleastonestaticsource": "Please add at least one static data source drop-down option",
     "plecompletecondition": "Please complete the filter condition",
     "teamcounttarget": "A total of {target} teams are selected",
-    "sqlactiondesc": "Add monitoring: Start monitoring the specified SQL. Delete monitoring: Stop monitoring the specified SQL. Clear all: Clear all SQL monitoring.",
-    "sqliddesc": "The SQL ID is the statement ID in the MyBatis SQL statement mapper file. Please contact R&D to obtain it. If you add *, all SQL statements are monitored. The system saves only the latest 1000 audit records.",
     "stopusetip": "After deactivation, the announcement will disappear from the message list",
     "privatematrixtip": "The current matrix is a private data source and cannot be deleted",
     "delmatrixtip": "The current matrix is referenced and cannot be deleted",

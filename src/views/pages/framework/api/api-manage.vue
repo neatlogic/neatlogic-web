@@ -77,7 +77,7 @@
             <div class="tstable-action">
               <ul class="tstable-action-ul">
                 <li v-if="row.isPrivate !== false" class="tsfont-test" @click="testApi(row)">{{ $t('page.test') }}</li>
-                <li v-if="row.supportSelfCheck" class="tsfont-edit-s" @click="selfCheckRow = row">{{ $t('term.framework.selfcheck.config') }}</li>
+                <li v-if="apiManageSelfCheck && row.supportSelfCheck" class="tsfont-edit-s" @click="selfCheckRow = row">{{ $t('term.tenant.selfcheck.config') }}</li>
                 <li class="tsfont-question-o" @click="showApiHelp(row)">{{ $t('page.help') }}</li>
                 <li v-if="row.needAudit" class="tsfont-putongjigui" @click="showCallRecord(row)">{{ $t('term.process.callrecord') }}</li>
               </ul>
@@ -104,7 +104,12 @@
       :token="currentToken"
       @on-hide="isFormDialogShow = false"
     />
-    <ApiManageSelfCheck v-if="selfCheckRow" :row="selfCheckRow" @close="closeSelfCheck" />
+    <component
+      :is="apiManageSelfCheck"
+      v-if="apiManageSelfCheck && selfCheckRow"
+      :row="selfCheckRow"
+      @close="closeSelfCheck"
+    />
     <ApiTest v-if="isTestShow" :rowData="rowData" @close="isTestShow = false"></ApiTest>
     <McpToolList
       v-if="isMcpAvailable && isMcpToolListShow"
@@ -115,6 +120,7 @@
 </template>
 
 <script>
+import ComponentManager from '@/resources/import/component-manager.js';
 import download from '@/resources/mixins/download.js';
 import { hasMcpSupport } from './mcp-capability';
 export default {
@@ -125,7 +131,6 @@ export default {
     CallRecord: () => import('./api-manage-call-record'),
     FormDialog: () => import('./api-manage-form'),
     CombineSearcher: () => import('@/resources/components/CombineSearcher/CombineSearcher.vue'),
-    ApiManageSelfCheck: () => import('./api-manage-selfcheck.vue'),
     ApiTest: () => import('./api-manage-test.vue'),
     McpToolList: () => import('./api-manage-mcp-tool-list.vue'),
     AuditConfig: () => import('@/views/components/auditconfig/auditconfig.vue')
@@ -133,7 +138,9 @@ export default {
   filters: {},
   mixins: [download],
   data() {
+    const apiManageSelfCheck = ComponentManager.getComponent('apiManageSelfCheck');
     return {
+      apiManageSelfCheck,
       isLoading: true, //页面加载中
       isApiHelpShow: false, //是否显示帮助抽屉
       isTestShow: false, //是否显示测试
@@ -157,8 +164,10 @@ export default {
         { title: this.$t('page.name'), key: 'name', width: 300 },
         { title: this.$t('page.needaudit'), key: 'needAudit', minWidth: 80 },
         { title: this.$t('term.framework.mcpservice'), key: 'isMcp', minWidth: 80 },
-        { title: this.$t('term.framework.selfcheck.title'), key: 'isSelfCheck', minWidth: 100 },
-        { title: this.$t('term.framework.selfcheck.source'), key: 'configModeText', minWidth: 120 },
+        ...(apiManageSelfCheck ? [
+          { title: this.$t('term.tenant.selfcheck.title'), key: 'isSelfCheck', minWidth: 100 },
+          { title: this.$t('term.tenant.selfcheck.source'), key: 'configModeText', minWidth: 120 }
+        ] : []),
         { title: this.$t('page.authtype'), key: 'authTypeNameList', minWidth: 80 },
         { title: this.$t('page.module'), key: 'moduleGroupName', minWidth: 60 },
         { title: this.$t('page.visittimes'), key: 'visitTimes', minWidth: 60 },
@@ -187,7 +196,7 @@ export default {
       initSearchVal: {
         needAudit: null,
         isMcp: null,
-        isSelfCheck: null,
+        ...(apiManageSelfCheck ? { isSelfCheck: null } : {}),
         authType: null,
         keyword: null
       },
@@ -222,19 +231,21 @@ export default {
             transfer: true,
             allowToggle: true
           },
-          {
-            type: 'radio',
-            name: 'isSelfCheck',
-            value: null,
-            label: this.$t('term.framework.selfcheck.title'),
-            placeholder: this.$t('page.pleaseselect'),
-            dataList: [
-              { value: 1, text: this.$t('page.yes') },
-              { value: 0, text: this.$t('page.no') }
-            ],
-            transfer: true,
-            allowToggle: true
-          },
+          ...(apiManageSelfCheck ? [
+            {
+              type: 'radio',
+              name: 'isSelfCheck',
+              value: null,
+              label: this.$t('term.tenant.selfcheck.title'),
+              placeholder: this.$t('page.pleaseselect'),
+              dataList: [
+                { value: 1, text: this.$t('page.yes') },
+                { value: 0, text: this.$t('page.no') }
+              ],
+              transfer: true,
+              allowToggle: true
+            }
+          ] : []),
           {
             type: 'select',
             name: 'authType',
@@ -321,7 +332,10 @@ export default {
       let searchVal = { ...this.initSearchVal};
       searchVal = { ...searchVal, ...this.searchVal };
       this.searchParams = { ...this.searchParams, currentPage: 1, ...params, ...searchVal };
-      // 商业标识缺失时清除合并后的 MCP 条件，避免历史搜索值继续限制普通接口列表。
+      // 移除未加载功能的历史筛选条件，避免限制普通接口列表。
+      if (!this.apiManageSelfCheck) {
+        delete this.searchParams.isSelfCheck;
+      }
       if (!this.isMcpAvailable) {
         delete this.searchParams.isMcp;
       }
