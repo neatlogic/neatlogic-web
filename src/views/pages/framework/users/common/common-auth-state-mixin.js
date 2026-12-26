@@ -7,7 +7,7 @@ export default {
     // 勾选状态与复选框共享合并结果；只读和继承权限均不可编辑。
     nlPageGetSelfState() {
       const readonly = this.isReadOnly();
-      const groups = (this.authList || []).map(group => {
+      const groups = this.visibleAuthList.map(group => {
         const selected = new Set(this.displayAuthSelectList[group.name] || []);
         return {
           name: group.name,

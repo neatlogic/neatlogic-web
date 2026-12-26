@@ -289,6 +289,26 @@ test('授权状态和界面共用直接授权、继承和只读规则，不传�
   assert.deepEqual(rows(), [[true, false], [false, false]]);
 });
 
+test('按模块筛选后只采集可见权限，清空后恢复完整快照', async () => {
+  await mount({
+    data: {
+      groups: [
+        {name: 'process', displayName: 'IT服务', authVoList: [{name: 'PROCESS_BASE', displayName: '基础权限'}]},
+        {name: 'other', displayName: '其他', authVoList: [{name: 'HIDDEN_AUTH', displayName: '不可见权限'}]}
+      ],
+      authModule: 'process'
+    },
+    template: '<CommonAuth ref="auth" :authList="groups" :authModule="authModule" readOnly/>'
+  });
+  const snapshot = () => vm.$refs.auth.nlPageGetState();
+  assert.deepEqual(snapshot().groups.map(group => group.name), ['process']);
+  assert.equal(snapshot().groups[0].permissions[0].editable, false);
+  assert.doesNotMatch(JSON.stringify(await inspectPage()), /HIDDEN_AUTH/);
+  vm.authModule = null;
+  await Vue.nextTick();
+  assert.deepEqual(snapshot().groups.map(group => group.name), ['process', 'other']);
+});
+
 test('测试副本只保留读取接口和 ID 唯一性校验，路由不进入生产环境', () => {
   const source = fs.readFileSync(path.resolve(src, page, 'user-addview-test.vue'), 'utf8');
   assert.doesNotMatch(source, /saveUser|saveAuth|[rR]esetUserToken|getUserToken|saveProfile|beforeRouteLeave/);

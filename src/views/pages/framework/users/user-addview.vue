@@ -1,6 +1,6 @@
 <template>
   <div class="user-addview">
-    <TsContain border="border">
+    <TsContain border="border" topLeftWidth="1fr" topRightWidth="max-content">
       <template v-slot:navigation>
         <template v-if="canBack">
           <span v-if="$hasBack()" class="tsfont-left text-action" @click="$back()">{{ $getFromPage() }}</span>
@@ -19,24 +19,49 @@
           </span>
         </template>
       </template>
-      <div slot="topRight" class="top">
-        <div class="bar-top">
-          <div class="bar-top-right">
-            <div v-if="$utils.isEmpty(uuid)">
-              <Button v-show="current > 0" type="default" @click="current -= 1">{{ $t('page.previousstep') }}</Button>
-              <Button v-show="current != 1" type="primary" @click="next()">{{ $t('page.thenextstep') }}</Button>
-              <Button
-                v-show="current == 1"
-                type="primary"
-                :loading="isLoading"
-                @click="submit()"
-              >{{ $t('dialog.title.createtarget', {target: $t('page.user')}) }}</Button>
-            </div>
-            <div v-else>
-              <Button v-if="readonly" type="primary" @click="readonly = false">{{ $t('page.edit') }}</Button>
-              <Button v-else type="primary" @click="editSave()">{{ $t('page.save') }}</Button>
-            </div>
+      <div slot="topRight" class="action-group">
+        <div v-if="uuid ? tabsName === 'auth' : current === 1" class="action-item">
+          <div class="flex-start">
+            <span class="mr-sm">{{ $t('page.module') }}</span>
+            <TsFormSelect
+              v-model="authModule"
+              name="authModule"
+              :pageState="{ description: $t('page.module'), writable: false }"
+              :dataList="authList"
+              valueName="name"
+              textName="displayName"
+              :placeholder="$t('page.all')"
+              :width="200"
+              search
+              clearable
+              transfer
+              @on-change="resetAuthScroll"
+            />
           </div>
+        </div>
+        <div v-if="$utils.isEmpty(uuid)" class="action-item">
+          <Button
+            v-show="current > 0"
+            class="mr-sm"
+            type="default"
+            @click="current -= 1"
+          >{{ $t('page.previousstep') }}</Button>
+          <Button v-show="current != 1" type="primary" @click="next()">{{ $t('page.thenextstep') }}</Button>
+          <Button
+            v-show="current == 1"
+            type="primary"
+            :loading="isLoading"
+            @click="submit()"
+          >{{ $t('dialog.title.createtarget', {target: $t('page.user')}) }}</Button>
+        </div>
+        <div v-else class="action-item">
+          <Button v-if="readonly" type="primary" @click="readonly = false">{{ $t('page.edit') }}</Button>
+          <Button
+            v-else
+            type="primary"
+            :loading="isLoading"
+            @click="editSave()"
+          >{{ $t('page.save') }}</Button>
         </div>
       </div>
       <div slot="content" class="content">
@@ -72,7 +97,12 @@
             <Button v-show="current != 1" type="primary" @click="next()">{{ $t('page.thenextstep') }}</Button>
           </div>
           <div v-show="current == 1" class="auth btn">
-            <CommonAuth ref="commonAuth" :authList="authList" :authRoleSelectList="authRoleSelectList"></CommonAuth>
+            <CommonAuth
+              ref="commonAuth"
+              :authList="authList"
+              :authModule="authModule"
+              :authRoleSelectList="authRoleSelectList"
+            ></CommonAuth>
             <Button v-show="current > 0" type="default" @click="current -= 1">{{ $t('page.previousstep') }}</Button>
             <Button v-show="current != 1" type="primary" @click="next()">{{ $t('page.thenextstep') }}</Button>
             <Button
@@ -130,13 +160,6 @@
                     </div>
                   </template>
                 </TsForm>
-                <Button
-                  v-if="!readonly"
-                  type="primary"
-                  :loading="isLoading"
-                  class="save"
-                  @click="editSave()"
-                >{{ $t('page.save') }}</Button>
               </div>
             </TabPane>
             <TabPane :label="authTabLabelName" name="auth">
@@ -145,17 +168,12 @@
                   v-if="!isRefreshCommonAuth"
                   ref="commonAuth"
                   :authList="authList"
+                  :authModule="authModule"
                   :authUserSelectList="authUserSelectList"
                   :authRoleSelectList="authRoleSelectList"
                   :authRoleAuthSourcePathList="authRoleAuthSourcePathList"
                   :readOnly="readonly"
                 ></CommonAuth>
-                <Button
-                  v-if="!readonly"
-                  type="primary"
-                  :loading="isLoading"
-                  @click="editSave()"
-                >{{ $t('page.save') }}</Button>
               </div>
             </TabPane>
           </Tabs>
@@ -206,6 +224,7 @@ export default {
   name: 'UserAddview',
   components: {
     TsForm: () => import('@/resources/plugins/TsForm/TsForm.vue'),
+    TsFormSelect: () => import('@/resources/plugins/TsForm/TsFormSelect.vue'),
     CommonAuth
   },
   props: [''],
@@ -370,6 +389,7 @@ export default {
       stepStatus: 'process', //步骤状态
       userKey: false, //判断是否有相同用户
       authList: [], //权限列表
+      authModule: null, //仅用于筛选授权面板，不参与保存和变更判断
       userDetail: null, //用户详情
       tabsName: null, //tabs标签
       authRoleSelectList: {}, //角色授权选中回显列表
@@ -703,6 +723,12 @@ export default {
         }
       });
     },
+    //切换模块后从分组标题开始浏览，避免沿用长列表的滚动位置。
+    resetAuthScroll() {
+      if (this.$refs.commonAuth) {
+        this.$refs.commonAuth.$el.scrollTop = 0;
+      }
+    },
     //获取所有权限列表
     getAuthList: function() {
       let data = {};
@@ -936,11 +962,6 @@ export default {
   font-size: 12px;
 }
 .user-addview {
-  ::v-deep .top {
-    button {
-      margin-left: 8px;
-    }
-  }
   ::v-deep .content {
     height: 100%;
     .step {

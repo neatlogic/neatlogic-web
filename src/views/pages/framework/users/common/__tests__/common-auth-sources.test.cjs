@@ -408,6 +408,36 @@ test('包含独有权限不新增直接授权，已有双重来源的直接授�
   } finally { destroy(vm); }
 });
 
+test('模块过滤只改变可见分组，切换、全选和保存保留其他模块的直接授权', async() => {
+  const commonAuth = await mount({authUserSelectList: {other: ['SHARED']}});
+  const saved = [];
+  const context = pageContext({
+    tabsName: 'auth', $refs: {commonAuth},
+    $api: {common: {saveAuth: async data => { saved.push(plain(data)); return {Status: 'OK'}; }}},
+    getAuthSelect: async() => {}
+  });
+  const titles = () => [...commonAuth.$el.querySelectorAll('.title')].map(el => el.textContent);
+  try {
+    commonAuth.authModule = 'process';
+    await settle();
+    assert.deepEqual(titles(), ['IT服务']);
+    commonAuth.$el.querySelector('.tsfont-minus-square').click();
+    commonAuth.authModule = 'other';
+    await settle();
+    assert.deepEqual(titles(), ['其他']);
+    assert.equal(commonAuth.$el.querySelector('[data-auth="SHARED"]').disabled, false);
+    assert.equal(commonAuth.authDisplayNameMap.process.EDIT, '可编辑权限');
+    context.editSave();
+    await settle();
+    assert.deepEqual(saved, [{action: 'cover', userAuthList: {process: ['EDIT'], other: ['SHARED']}, userUuidList: ['user-1']}]);
+    commonAuth.authModule = null;
+    await settle();
+    assert.deepEqual(titles(), ['IT服务', '其他']);
+    assert.equal(commonAuth.$el.querySelector('[data-auth="SHARED"]').disabled, true);
+    assert.deepEqual(plain(commonAuth.authSelectList), saved[0].userAuthList);
+  } finally { destroy(commonAuth); }
+});
+
 test('父页面查询接入新字段，旧响应主动清理来源且不改变原授权对象', async() => {
   const sources = [{authGroup: 'process', auth: 'SHARED', sourcePathList: [source('某角色')]}];
   const payload = {userAuthObj: {process: ['EDIT']}, userRoleAuthObj: {process: ['SHARED']}, userRoleAuthSourcePathList: sources};

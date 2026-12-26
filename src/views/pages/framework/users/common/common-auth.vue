@@ -1,8 +1,8 @@
 <!-- 授权 -->
 <template>
   <div class="common-auth">
-    <div v-if="authList && authList.length > 0" class="wrapper">
-      <div v-for="(item, index) in authList" :key="index" class="item mb-md">
+    <div v-if="visibleAuthList.length" class="wrapper">
+      <div v-for="item in visibleAuthList" :key="item.name" class="item mb-md">
         <div class="title text-grey">{{ item.displayName }}</div>
         <div class="radius-lg" :class="isReadOnly() ? 'title-wrapper not-allowed border-color' : 'bg-op'">
           <div
@@ -88,6 +88,7 @@ export default {
     authList: {
       type: Array
     },
+    authModule: String,
     authUserSelectList: {
       //授权选中列表
       type: [Object, Array],
@@ -248,6 +249,11 @@ export default {
     }
   },
   computed: {
+    //只过滤展示分组，跨模块来源名称和待保存的勾选仍使用完整数据。
+    visibleAuthList() {
+      const groups = this.authList || [];
+      return this.authModule ? groups.filter(group => group.name === this.authModule) : groups;
+    },
     //权限名称按组和编码查找，避免跨组串名；目录未加载或缺少定义时由提示回退编码。
     authDisplayNameMap() {
       const result = Object.create(null);
