@@ -130,6 +130,7 @@ export default {
       versionConfig: {
         theadList: [
           { title: this.$t('page.name'), key: 'title' },
+          { title: this.$t('page.versions'), key: 'version' },
           { title: this.$t('page.status'), key: 'statusVo'},
           { title: this.$t('page.fcu'), key: 'lcuVo'},
           { title: this.$t('page.fcd'), key: 'lcd'}
@@ -158,7 +159,18 @@ export default {
         valueName: 'id',
         transfer: true,
         search: true,
-        border: 'none'
+        border: 'none',
+        dealDataByUrl(list) {
+          list.forEach(item => {
+            if (!item.title) {
+              item.title = '';
+            }
+            if (item.version) {
+              item.title += '(' + _this.$t('page.versions') + item.version + ')';
+            }
+          });
+          return list;
+        }
       }
     };
   },
