@@ -1472,6 +1472,12 @@
     "mappingunsetdesc": "通过服务发起作业时填写参数值。"
   },
   "framework": {
+    "tableimportunmatchedtitle": "存在未匹配的矩阵选项",
+    "tableimportunmatchedsummary": "Excel 中有 {rows} 行共 {count} 个值未匹配到矩阵选项。继续导入将跳过以下值，取消导入将保留原表格数据。",
+    "tableimportexcelrow": "Excel 行号",
+    "tableimportoriginalvalue": "未匹配的原始值",
+    "tableimportcontinue": "继续导入",
+    "tableimportcancel": "取消导入",
     "tableimportfiltertitle": "部分导入值不符合联动/过滤条件",
     "tableimportfiltersummary": "已清除 {count} 个单元格中的无效值，其余数据已导入。请根据当前行的联动/过滤条件重新选择。",
     "tableimportfilterdetail": "Excel 第 {row} 行【{column}】：值“{value}”不在当前可选范围内，已清除。",

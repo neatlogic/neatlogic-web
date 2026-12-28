@@ -1474,6 +1474,12 @@
     "mappingunsetdesc": "Enter the parameter value when creating a job through the service."
   },
   "framework": {
+    "tableimportunmatchedtitle": "Unmatched matrix values",
+    "tableimportunmatchedsummary": "No matrix options matched {count} values across {rows} Excel rows. Continue to skip the values below, or cancel to keep the current table unchanged.",
+    "tableimportexcelrow": "Excel row",
+    "tableimportoriginalvalue": "Original unmatched value",
+    "tableimportcontinue": "Continue import",
+    "tableimportcancel": "Cancel import",
     "tableimportfiltertitle": "Some imported values do not meet the dependency or filter conditions",
     "tableimportfiltersummary": "Invalid values were removed from {count} cells. The remaining data was imported. Select replacements using the dependency or filter conditions for each row.",
     "tableimportfilterdetail": "Excel row {row} [{column}]: Value \"{value}\" is not among the currently available options and was removed.",
