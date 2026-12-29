@@ -121,11 +121,12 @@
           <p v-if="ishowUploadFileTip" class="form-error-tip">{{ $t('term.autoexec.pleaseselectuploadfile') }}</p>
         </div>
         <template v-else>
+          <!-- 自动高度由外层面板滚动。使用 Monaco 的 textarea 模式，避免首次聚焦时浏览器滚回原光标所在行。 -->
           <TsMonacoEditor
             ref="TsMonacoEditor"
             v-model="versionVo.codeValue"
             :codeMode="versionVo.parser"
-            :config="{ renderLineHighlightOnlyWhenFocus: true }"
+            :config="{ renderLineHighlightOnlyWhenFocus: true, editContext: false }"
             :isReadOnly="!isEdit"
             autoHeight
             height="300px"

@@ -70,7 +70,13 @@
         </Upload>
       </template>
     </div>
-    <Loading :loadingShow="isImportOperationLoading" type="fix"></Loading>
+    <Loading :loadingShow="isImportOperationLoading && !matrixImportConfirmation" type="fix"></Loading>
+    <TableImportUnmatchedDialog
+      v-if="matrixImportConfirmation"
+      :items="matrixImportConfirmation.items"
+      @confirm="finishMatrixImportConfirmation(true)"
+      @cancel="finishMatrixImportConfirmation(false)"
+    />
     <div v-if="canShowImportExportBtn && nestedSelectorColumns.length && !readonly && !disabled" class="text-grey mb-sm">
       {{ $t('form.nestedSelector.excelUnsupported') }}
     </div>
@@ -175,12 +181,14 @@ import validmixin from '../common/validate-mixin.js';
 import conditionMixin from './condition-mixin.js';
 import expressionMixin from './expression-mixin.js';
 import TableImportExportMixin from './table-import-export-mixin.js';
+import TableImportUnmatchedDialog from './table-import-unmatched-dialog.vue';
 import NestedSelectorMixin from './nested-selector-mixin.js';
 import ColumnItemMixin from './column-item-mixin.js';
 import { FORMITEMS } from '@/resources/plugins/TsSheet/form/formitem-list.js';
 export default {
   name: '',
   components: {
+    TableImportUnmatchedDialog,
     VueDraggable: () => import('vuedraggable'),
     TsSimpleTable: () => import('@/resources/components/TsSimpleTable/index.vue'),
     ColumnItem: () => import('@/resources/plugins/TsSheet/form/component/formtableinputer/column-item.vue')
@@ -621,10 +629,10 @@ export default {
     },
     isValidRegex(regexString) { //判断正则表达式是否合法
       try {
-        new RegExp(regexString); 
-        return true; 
+        new RegExp(regexString);
+        return true;
       } catch (error) {
-        return false; 
+        return false;
       }
     },
     validReaction(reaction, formData) { //联动规则必填校验
@@ -683,7 +691,7 @@ export default {
             this.$set(findRegex, 'message', d.config.regexMessage);
           } else {
             validateList.push({
-              name: 'regex', 
+              name: 'regex',
               pattern: d.config.regex,
               message: d.config.regexMessage
             });
@@ -900,7 +908,7 @@ export default {
         for (let i = 0; i < newPageList.length; i++) {
           this.$set(this.tbodyList, start + i, newPageList[i]);
         }
-      } 
+      }
     }
   },
   watch: {
@@ -909,7 +917,7 @@ export default {
       handler(val) {
         if (!this.$utils.isEmpty(val)) return;
         // 外部联动清空时同步内部数据，不重新初始化默认行，避免旧值再次写回。
-      
+
         if (this.tbodyList.length) {
           this.tbodyList = []; // 已为空时不再替换数组，避免 tbodyList 回写空数组后反复触发更新。
         }

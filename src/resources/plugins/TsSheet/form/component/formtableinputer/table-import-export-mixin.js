@@ -11,12 +11,21 @@ export default {
       isShowExportExcel: true,
       isShowExportExcelTemplate: true,
       isImportOperationLoading: false,
+      matrixImportConfirmation: null,
       matrixSearchParamBatchSize: MATRIX_COLUMN_DATA_SEARCH_FORBATCH_INPUT_PARAM_SEARCH_PARAM_LIST_SIZE,
       matrixSearchRequestConcurrency: MATRIX_COLUMN_DATA_SEARCH_FORBATCH_REQUEST_CONCURRENCY,
       dataValidateFormList: ['formselect', 'formradio', 'formcheckbox'] // 用于导出表格下拉列表数据有效性设置的组件列表：下拉框、单选框、多选框
     };
   },
+  beforeDestroy() {
+    this.finishMatrixImportConfirmation(false);
+  },
   methods: {
+    finishMatrixImportConfirmation(confirmed) {
+      if (!this.matrixImportConfirmation) return;
+      this.matrixImportConfirmation.resolve(confirmed);
+      this.matrixImportConfirmation = null;
+    },
     handleFormatError(file) {
       this.$Notice.warning({
         title: this.$t('message.incorrectformat'),
@@ -130,7 +139,8 @@ export default {
 
       const theadList = this._filterTheadColumns().filter(th => !this.config.dataConfig.some(column => column.uuid === th.key && column.handler === 'formtableselector'));
       const allRows = [];
-      const matrixSearchParamMap = [];
+      const matrixCells = [];
+      const columns = new Map(extraList.map(column => [column.uuid, column]));
 
       const firstRow = sheet.getRow(1);
       const excelTitles = firstRow.values.slice(1); // 去掉空的第 0 项，序号那一列
@@ -154,69 +164,39 @@ export default {
           colIndexToKeyMap[index + 1] = key;
         }
       });
-      for (let rowIndex = 2; rowIndex <= this._getRowCount(sheet); rowIndex++) {
-        // 从第二行开始读取数据，第一行是表头
-        const row = sheet.getRow(rowIndex);
-        const rowData = {
-          rowIndex,
-          rowValue: {},
-          matrixKeys: []
-        };
-        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-          const theadKey = colIndexToKeyMap[colNumber];
-          if (!theadKey) return;
+      const rowCount = this._getRowCount(sheet);
+      for (let rowIndex = 2; rowIndex <= rowCount; rowIndex++) {
+        const rowValue = {};
+        sheet.getRow(rowIndex).eachCell({ includeEmpty: true }, (cell, colNumber) => {
+          const key = colIndexToKeyMap[colNumber];
+          const column = columns.get(key);
+          if (!column) return;
 
-          const cellValue = cell.value;
-          let value = '';
-
-          if (this._getTableColumnConfigByUuid({ uuid: theadKey, extraList: extraList }).dataSource === 'matrix') {
-            const matrixVal = this._generateMatrixSearchParams({ uuid: theadKey, value: cellValue, extraList: extraList });
-            if (!this.$utils.isEmpty(matrixVal)) {
-              rowData.matrixKeys.push(theadKey);
-              matrixSearchParamMap.push({
-                rowIndex,
-                theadKey,
-                list: matrixVal
-              });
-            } else {
-              const { isMultiple, handler } = this._getTableColumnConfigByUuid({ uuid: theadKey, extraList });
-              this.$set(rowData.rowValue, theadKey, isMultiple || handler === 'formcheckbox' ? [] : null);
-            }
+          if (column.config?.dataSource === 'matrix') {
+            matrixCells.push({ rowIndex, rowValue, column, text: cell.text });
           } else {
-            value = this._setDisplayValueByCompType({ uuid: theadKey, value: cellValue, extraList: extraList });
-            this.$set(rowData.rowValue, theadKey, value);
+            rowValue[key] = this._setDisplayValueByCompType({ uuid: key, value: cell.value, extraList });
           }
         });
-        allRows.push(rowData);
+        allRows.push(rowValue);
       }
-      // matrix 分批接口请求，根据并发配置控制请求数量，全部返回后再统一更新表格数据
-      const matrixResultList = await this._searchMatrixColumnData(matrixSearchParamMap);
-      const matrixResultMap = {};
-      for (const item of matrixResultList) {
-        if (!item.rowIndex || !item.theadKey) continue;
-        matrixResultMap[`${item.rowIndex}::${item.theadKey}`] = item.list;
+
+      const unmatched = await this._searchMatrixColumnData(matrixCells);
+      if (this._isDestroyed) return;
+      if (unmatched.length) {
+        // 等用户确认后才合并旧数据，取消时不触发赋值或联动。
+        const confirmed = await new Promise(resolve => {
+          this.matrixImportConfirmation = { items: Object.freeze(unmatched), resolve };
+        });
+        if (!confirmed || this._isDestroyed) return;
       }
       const newTbodyList = this.$utils.deepClone(tbodyList) || [];
-      for (const rowData of allRows) {
-        const { rowIndex, rowValue: rawRowValue, matrixKeys } = rowData;
-        let tbodyIndex = rowIndex - 2;
-        let tbodyRow = tbodyList[tbodyIndex];
-        const rowValue = { ...rawRowValue };
-        for (const theadKey of matrixKeys) {
-          const list = matrixResultMap[`${rowIndex}::${theadKey}`] || [];
-          const { isMultiple = false, handler = '' } = this._getTableColumnConfigByUuid({ uuid: theadKey, extraList: extraList });
-          const value = isMultiple || handler === 'formcheckbox' ? list : list[0];
-          this.$set(rowValue, theadKey, value);
-        }
-        let mergedItem = { ...(tbodyRow || {}), ...rowValue };
-        // 如果有旧的，合并更新
-        if (!this.$utils.isEmpty(tbodyRow)) {
-          newTbodyList.splice(tbodyIndex, 1, { ...mergedItem });
-        } else {
-          // 没有旧的，新增一条
-          newTbodyList.push({ ...mergedItem, uuid: this.$utils.setUuid() });
-        }
-      }
+      allRows.forEach((rowValue, index) => {
+        const oldRow = newTbodyList[index];
+        newTbodyList[index] = this.$utils.isEmpty(oldRow)
+          ? { ...rowValue, uuid: this.$utils.setUuid() }
+          : { ...oldRow, ...rowValue };
+      });
       const invalidCells = await this._filterImportedMatrixRows(newTbodyList.slice(0, allRows.length), extraList);
       this.tbodyList = newTbodyList;
       if (invalidCells.length) {
@@ -312,7 +292,8 @@ export default {
             const value = row[column.uuid];
             const candidates = Array.isArray(value) ? value : [value];
             const resolved = candidates.map(item => allowed.find(option => this.$utils.isSame(option.value, item && typeof item === 'object' ? item.value : item)));
-            const matched = resolved.filter(Boolean);
+            // 过滤结果也来自共享的候选列表，回填时同样隔离各行的选项对象。
+            const matched = resolved.filter(Boolean).map(option => ({ ...option }));
             if (matched.length !== candidates.length) recordInvalid(column, index, candidates.filter((item, candidateIndex) => !resolved[candidateIndex]));
             row[column.uuid] = column.config.isMultiple || column.handler === 'formcheckbox' ? matched : matched[0] || null;
           });
@@ -391,32 +372,54 @@ export default {
         }
       });
     },
-    async _searchMatrixColumnData(searchParamList) {
-      // 处理 Excel 导入数据：通过矩阵数据，依据显示名查询对应 value 值，用于数据回显
-      let configList = [];
-      let list = [];
-      if (searchParamList && searchParamList.length > 0) {
-        searchParamList.forEach(item => {
-          if (item && item.list && item.list.length > 0) {
-            list.push(...item.list);
-          }
-          if (item && item.theadKey) {
-            configList.push({
-              rowIndex: item.rowIndex,
-              theadKey: item.theadKey,
-              list: []
-            });
-          }
-        });
+    async _searchMatrixColumnData(cells) {
+      // 缓存仅限本次导入。单元格按 Excel 行列顺序保留，查询去重不影响原始值和报错位置。
+      const queries = new Map();
+      for (const cell of cells) {
+        const { matrixUuid, mapping = {} } = cell.column.config;
+        cell.direct = [];
+        cell.texts = [];
+        for (const token of cell.text.split(',')) {
+          if (!token) continue;
+          const option = this._parseParenthesesContent(token);
+          // forbatch 原本直接回显“名称(值)”并排在纯文本结果之前，不能用它抵消同名文本的缺失。
+          if (option) cell.direct.push(option);
+          else cell.texts.push(token);
+        }
+        if (!cell.texts.length) continue;
+        if (!matrixUuid || !mapping.text || !mapping.value) throw new Error('Missing matrix import mapping');
+        const params = {
+          matrixUuid,
+          textField: mapping.text,
+          valueField: mapping.value,
+          defaultValue: [...new Set(cell.texts)]
+        };
+        const key = JSON.stringify(params);
+        if (!queries.has(key)) queries.set(key, { params });
+        cell.query = queries.get(key);
       }
-      if (list && list.length == 0) {
-        return configList;
+      const queryList = [...queries.values()];
+      const requestList = this._generateMatrixSearchRequestList({
+        list: queryList.map(query => query.params),
+        batchSize: this.matrixSearchParamBatchSize
+      });
+      await this._searchMatrixColumnDataByBatch({ requestList, requestConcurrency: this.matrixSearchRequestConcurrency, queryList });
+
+      const unmatched = [];
+      for (const { rowIndex, rowValue, column, direct, texts, query } of cells) {
+        const options = direct;
+        for (const text of texts) {
+          const option = query.options.get(text);
+          if (option) {
+            // 避免后续编辑和逐行联动修改其他单元格的同一选项。
+            options.push({ ...option });
+          } else {
+            unmatched.push({ rowIndex, label: column.label || column.key, value: text });
+          }
+        }
+        rowValue[column.uuid] = column.config.isMultiple || column.handler === 'formcheckbox' ? options : options[0] || null;
       }
-      const batchSize = this.matrixSearchParamBatchSize;
-      const requestConcurrency = this.matrixSearchRequestConcurrency;
-      const requestList = this._generateMatrixSearchRequestList({ list, batchSize });
-      await this._searchMatrixColumnDataByBatch({ requestList, requestConcurrency, configList });
-      return configList;
+      return unmatched;
     },
     _generateMatrixSearchRequestList({ list = [], batchSize = 50 } = {}) {
       let requestList = [];
@@ -428,23 +431,25 @@ export default {
       }
       return requestList;
     },
-    async _searchMatrixColumnDataByBatch({ requestList = [], requestConcurrency = 1, configList = [] } = {}) {
+    async _searchMatrixColumnDataByBatch({ requestList, requestConcurrency = 1, queryList }) {
       let currentIndex = 0;
       const request = async() => {
         while (currentIndex < requestList.length) {
-          const { startIndex, searchParamList } = requestList[currentIndex++] || {};
-          if (searchParamList && searchParamList.length > 0) {
-            await this.$api.framework.form.searchMatrixColumnData({ searchParamList }).then(res => {
-              const { Status = '', Return = {} } = res || {};
-              const { tbodyList = [] } = Return || {};
-              if (Status !== 'OK' || !Array.isArray(tbodyList) || tbodyList.length !== searchParamList.length) throw new Error('Matrix import lookup failed');
-              tbodyList.forEach((item, index) => {
-                if (item && item.dataList && item.dataList.length > 0 && configList[startIndex + index]) {
-                  configList[startIndex + index].list = item.dataList;
-                }
-              });
-            });
+          const { startIndex, searchParamList } = requestList[currentIndex++];
+          const res = await this.$api.framework.form.searchMatrixColumnData({ searchParamList });
+          const results = res?.Return?.tbodyList;
+          if (res?.Status !== 'OK' || !Array.isArray(results) || results.length !== searchParamList.length) {
+            throw new Error('Matrix import lookup failed');
           }
+          results.forEach((result, index) => {
+            if (!Array.isArray(result?.dataList)) throw new Error('Missing matrix import results');
+            const options = new Map();
+            for (const option of result.dataList) {
+              if (option?.text == null || option.value == null) throw new Error('Invalid matrix import option');
+              options.set(option.text, option);
+            }
+            queryList[startIndex + index].options = options;
+          });
         }
       };
       const workerCount = Math.min(requestConcurrency, requestList.length);
@@ -566,65 +571,6 @@ export default {
         valueList = value.map(item => item['text']).filter(Boolean);
       }
       return valueList.join(',');
-    },
-    _getTableColumnConfigByUuid({ uuid = '', extraList = [] } = {}) {
-      const selectedItem = extraList.find(extraItem => extraItem.uuid == uuid);
-      const { config: { dataSource = '', isMultiple = false } = {}, handler = '' } = selectedItem || {};
-      return {
-        dataSource: dataSource,
-        isMultiple: isMultiple,
-        handler: handler
-      };
-    },
-    _generateMatrixSearchParams({ uuid = '', value = '', extraList = [] } = {}) {
-      // 生成矩阵搜索参数
-      if (this.$utils.isEmpty(value)) {
-        return [];
-      }
-      let list = [];
-      const selectedItem = extraList.find(extraItem => extraItem.uuid == uuid);
-      const { config: { dataSource = '', matrixUuid = '', mapping: { text: mappingText = '', value: mappingValue = '' } = {} } = {} } = selectedItem || {};
-      if (dataSource === 'matrix' && matrixUuid && mappingText && mappingValue) {
-        list = [
-          {
-            matrixUuid: matrixUuid,
-            textField: mappingText,
-            valueField: mappingValue,
-            defaultValue: this._parseValueToArray(value) || value
-          }
-        ];
-      }
-      return list;
-    },
-    _parseValueToArray(value) {
-      // 解析值并转换为数组
-      if (this.$utils.isEmpty(value)) {
-        return [];
-      }
-      let list = [];
-      if (value && Array.isArray(value)) {
-        value.forEach(v => {
-          const currentValue = this._parseParenthesesContent(v);
-          if (currentValue) {
-            list.push(currentValue);
-          } else {
-            list.push(v);
-          }
-        });
-      } else if (typeof value == 'string') {
-        let tempList = value.split(',') || [];
-        tempList.forEach(v => {
-          const currentValue = this._parseParenthesesContent(v);
-          if (currentValue) {
-            list.push(currentValue);
-          } else if (!this.$utils.isEmpty(v)) {
-            list.push(v);
-          }
-        });
-      } else {
-        list = value ? [value] : [];
-      }
-      return list;
     },
     _parseParenthesesContent(str) {
       // 解析括号前后的值
