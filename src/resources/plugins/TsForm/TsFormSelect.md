@@ -62,6 +62,7 @@ methods:{
 | overflow             | Boolean                          | true             | 是否允许溢出         |
 | className            | String                           | ''               | 外层自定义样式        |
 | clearable            | Boolean                          | true             | 是否显示清除按钮       |
+| allowDeselect        | Boolean                          | true             | 单选时是否允许清空或反选。设为 false 时只能改选其他选项，不影响多选。 |
 | validateList         | Array                            | -                | 校验规则           |
 | transfer             | Boolean                          | false            | 下拉是否挂载到 body   |
 | placement            | String                           | bottom-start     | 弹出位置           |

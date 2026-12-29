@@ -52,7 +52,7 @@
                 v-for="(selected, nindex) in selectedList"
                 :key="nindex"
                 :name="selected[valueName]"
-                :closable="!disabled"
+                :closable="!disabled && (multiple || allowDeselect)"
                 :fade="false"
                 @click.native.stop="handleOpen"
                 @on-close="deleteSeleted(nindex, selected[valueName])"
@@ -465,6 +465,8 @@ export default {
     },
 
     clearable: { type: Boolean, default: true },
+    // 单选时可禁止用户取消已选值，仍允许改选其他选项。
+    allowDeselect: { type: Boolean, default: true },
     onBlur: Function, //失去焦点时触发
     onFocus: Function, //获取焦点时触发
     onChange: Function, //改变时触发
@@ -882,6 +884,7 @@ export default {
       }
     },
     clearValue() {
+      if (!this.multiple && !this.allowDeselect) return;
       //清除数据
       this.selectedList = [];
       this.multiple ? (this.currentValue = []) : (this.currentValue = null);
@@ -1351,8 +1354,9 @@ export default {
         //选中
         this.multiple ? this.selectedList.push(item) : (this.selectedList = [item]);
         this.multiple && !this.$utils.isEmpty(value) ? this.currentValue.push(value) : (this.currentValue = value);
-      } else if (this.isRequired && !this.multiple) {
-        //取消选中  如果必填且单选，则不能取消选中
+      } else if (!this.multiple && (this.isRequired || !this.allowDeselect)) {
+        // 必填或禁止反选时保留当前值。
+        if (!this.allowDeselect) this.hideOption();
         return;
       } else {
         //取消选中
@@ -1445,8 +1449,10 @@ export default {
           } else if (this.focusIndex == -1 && this.isVisible) {
             if (this.$listeners['enter-search'] && !this.multiple) {
               this.$emit('enter-search', this.searchKeyWord);
-              this.selectedList = [];
-              this.multiple ? (this.currentValue = []) : (this.currentValue = null);
+              if (this.allowDeselect) {
+                this.selectedList = [];
+                this.currentValue = null;
+              }
               this.hideOption(true);
             } else {
               this.hideOption();
@@ -1670,7 +1676,7 @@ export default {
       }
     },
     getClearable() {
-      let clearable = this.clearable;
+      let clearable = this.clearable && (this.multiple || this.allowDeselect);
       !clearable &&
         this.validateList &&
         this.validateList.forEach(item => {
