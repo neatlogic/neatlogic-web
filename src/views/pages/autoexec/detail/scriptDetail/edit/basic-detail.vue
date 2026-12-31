@@ -42,6 +42,7 @@
   </div>
 </template>
 <script>
+import { actionTypeLabel } from '../common/tool-action-type.js';
 import ImportComponent from '@/views/components/import-component.js';
 
 export default {
@@ -73,6 +74,7 @@ export default {
         catalogId: null, // 工具目录
         execMode: '',
         riskId: '',
+        actionType: 'autoexec',
         isLib: 0,
         defaultProfileId: null,
         customTemplateId: null,
@@ -115,6 +117,12 @@ export default {
           name: 'riskName',
           text: '',
           label: this.$t('term.autoexec.risklevel'),
+          isRequired: true
+        },
+        {
+          name: 'actionType',
+          text: '',
+          label: this.$t('term.autoexec.actiontype'),
           isRequired: true
         },
         {
@@ -163,7 +171,7 @@ export default {
   methods: {
     initData() {
       if (this.config) {
-        //isLib（是否库文件）标识为1时，标识该脚本是库文件，不需要显示执行方式、风险等级、自定义模板
+        // 库文件不单独执行，因此不展示执行方式、风险等级和操作类型。
         let testIndex = this.settingList.findIndex(item => item.name == 'defaultProfileName');
         if (testIndex == -1) {
           if (this.config.isLib == 1) {
@@ -183,8 +191,12 @@ export default {
             }
           }
         });
+        // 详情接口与工具库共用 toolActionType，表单沿用保存接口的 actionType。
+        this.settingConfig.actionType = this.config.toolActionType || 'autoexec';
         this.settingList.forEach(item => {
-          if (this.config[item.name]) {
+          if (item.name === 'actionType') {
+            item.text = actionTypeLabel(this, this.settingConfig.actionType);
+          } else if (this.config[item.name]) {
             item.text = this.config[item.name] || '-';
           }
         });
@@ -200,10 +212,11 @@ export default {
     togoAction(item) {
       window.open(HOME + '/autoexec.html#/action-detail?id=' + item.id + '&versionStatus=passed', '_blank');
     },
+    // 只有基本信息保存成功才更新详情文本和下一次编辑使用的分类。
     closeBasic(list, settingConfig) {
       if (list && list.length) {
         this.settingList = list;
-        let findItem = list.forEach(item => item.name == 'name');
+        const findItem = list.find(item => item.name === 'name');
         if (findItem) {
           this.$emit('updetaScriptName', findItem.text);
         }

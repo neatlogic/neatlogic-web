@@ -1079,6 +1079,9 @@
     "strictmodetip": "开启后，拖动画布空白处可框选多个节点。"
   },
   "autoexec": {
+    "actionmodify": "操作类",
+    "actionreadonly": "只读类",
+    "actiontype": "操作类型",
     "times": "次",
     "disabletotest": "禁用才能测试",
     "queuenumber": "排队号",

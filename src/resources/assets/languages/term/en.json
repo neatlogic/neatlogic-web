@@ -1081,6 +1081,9 @@
     "strictmodetip": "When enabled, drag on an empty canvas area to box-select multiple nodes."
   },
   "autoexec": {
+    "actionmodify": "Modifying",
+    "actionreadonly": "Read-Only",
+    "actiontype": "Action Type",
     "times": "Times",
     "disabletotest": "Disable to Test",
     "queuenumber": "Queue No.",

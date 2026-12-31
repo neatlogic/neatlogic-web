@@ -35,6 +35,10 @@
       </template>
       <template v-slot:content>
         <div class="review-main bg-op radius-lg padding">
+          <div v-if="scriptConfig && scriptConfig.isLib != 1" class="pb-sm">
+            <span class="text-tip pr-sm">{{ $t('term.autoexec.actiontype') }}</span>
+            <span>{{ scriptActionType }}</span>
+          </div>
           <div v-if="sourceVersion" class="bg-warning-grey reviewer-tip">
             <span class="tsfont-danger-o text-warning btn-icon"></span>
             <span>
@@ -130,6 +134,7 @@
   </div>
 </template>
 <script>
+import { actionTypeLabel } from './scriptDetail/common/tool-action-type.js';
 import UserCard from '@/resources/components/UserCard/UserCard.vue';
 import CompareContent from './scriptDetail/common/compare-content.vue';
 export default {
@@ -332,7 +337,12 @@ export default {
       }
     }
   },
-  computed: {},
+  computed: {
+    // 两个待比较版本共用工具主表的分类，审核页只展示当前值。
+    scriptActionType() {
+      return actionTypeLabel(this, this.scriptConfig && this.scriptConfig.toolActionType);
+    }
+  },
   watch: {}
 };
 </script>

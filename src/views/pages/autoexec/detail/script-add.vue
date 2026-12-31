@@ -9,7 +9,8 @@
         <span class="action-title-name h4">{{ oldId ? $t('page.copyscript'):$t('page.addscript') }}</span>
       </template>
       <template v-slot:topRight>
-        <div v-if="!oldId" class="div-btn-contain action-group text-right no-line">
+        <Icon v-if="saving || loadingSource" type="ios-loading" class="loading" />
+        <div v-else-if="!oldId" class="div-btn-contain action-group text-right no-line">
           <span v-show="current==0" class="action-item tsfont-arrow-right btn-icon" @click="nextStep()">{{ $t('page.thenextstep') }}</span>
           <span v-show="current==1" class="action-item tsfont-arrow-left btn-icon" @click="current=0">{{ $t('page.previousstep') }}</span>
           <span v-show="current==1" class="action-item tsfont-save btn-icon" @click="save">{{ $t('page.save') }}</span>
@@ -67,6 +68,7 @@
   </div>
 </template>
 <script>
+import { actionTypeField } from './scriptDetail/common/tool-action-type.js';
 import VersionEdit from './scriptDetail/common/version-edit.vue';
 export default {
   name: 'ScriptDetail',
@@ -86,6 +88,8 @@ export default {
       oldId: null,
       scriptConfig: null, //脚本的数据
       current: 0,
+      saving: false,
+      loadingSource: false,
       stepList: [this.$t('page.basicinfo'), this.$t('term.autoexec.createversion')],
       settingConfig: {
         name: '',
@@ -94,6 +98,7 @@ export default {
         isLib: 0,
         execMode: null,
         riskId: null,
+        actionType: 'autoexec',
         customTemplateId: null,
         description: ''
       },
@@ -174,7 +179,7 @@ export default {
               this.settingForm = this.formList.concat(this.isNotLibSettingForm);
               this.settingConfig.isLib = 0;
             }
-            this.$refs.versionEdit.changeIsLib(val);
+            if (this.$refs.versionEdit) this.$refs.versionEdit.changeIsLib(val);
           }
         }
       ],
@@ -203,6 +208,7 @@ export default {
           dynamicUrl: '/api/rest/autoexec/risk/list',
           validateList: ['required']
         },
+        actionTypeField(this),
         {
           type: 'select',
           name: 'customTemplateId',
@@ -287,24 +293,27 @@ export default {
         }
       }
     },
-    getDetail(id) {
-      //根据id获取详情
-      let param = {
-        id: id
-      };
-      this.$api.autoexec.script.getScriptBaseinfo(param).then(res => {
-        if (res.Status == 'OK' && res.Return) {
-          this.scriptConfig = res.Return || null;
+    // 复制时取源工具的基本信息，避免从当前激活版本推断分类。
+    async getDetail(id) {
+      this.loadingSource = true;
+      try {
+        const res = await this.$api.autoexec.script.getScriptBaseinfo({id});
+        if (res.Status === 'OK' && res.Return) {
+          this.scriptConfig = res.Return;
           Object.keys(this.settingConfig).forEach(key => {
-            let i = this.scriptConfig[key];
-            if (key == 'name') {
-              this.settingConfig[key] = i + '_copy';
+            if (key === 'name') {
+              this.settingConfig.name = this.scriptConfig.name + '_copy';
+            } else if (key === 'actionType') {
+              this.settingConfig.actionType = this.scriptConfig.toolActionType || 'autoexec';
             } else {
-              this.settingConfig[key] = i;
+              this.settingConfig[key] = this.scriptConfig[key];
             }
           });
+          this.settingForm = this.formList.concat(this.settingConfig.isLib == 1 ? this.isLibSettingForm : this.isNotLibSettingForm);
         }
-      });
+      } finally {
+        this.loadingSource = false;
+      }
     },
     getParamsTypeLit() { //选择组件类型
       let data = {
@@ -336,80 +345,52 @@ export default {
       }
       return valid;
     },
+    // 新建与复制都由基本信息表单提供分类，版本编辑器不再提交该字段。
     async save() {
-      let data = {};
-      if (!this.oldId) {
-        let isValid = await this.validate();
-        if (!isValid) {
-          return;
-        }
-
-        this.$nextTick(() => {
-          data = Object.assign(data, this.settingConfig, this.versionConfig, this.$refs.versionEdit.save());
-          if (this.versionId) {
-            Object.assign(data, {versionId: this.versionId});
-          }
-          if (data && data.hasOwnProperty('catalogId')) {
-            data.catalogId = this.$toolCatalogUtils.handleCatalogIdAlltoZero(data);
-          }
-          this.$api.autoexec.script.saveScript(data).then(res => {
-            if (res.Status == 'OK') {
-              let config = res.Return;
-              this.id = config.id;
-              this.versionId = config.versionId;
-              this.$Message.success(this.$t('message.savesuccess'));
-              this.$router.push({
-                path: '/script-detail',
-                query: {
-                  versionId: this.versionId
-                }
-              });
-            }
-          });
-        });
-      } else {
-        if (!this.$refs.settingForm.valid()) {
-          return;
-        }
-        data = Object.assign(data, this.settingConfig, {id: this.oldId});
-        if (data && data.hasOwnProperty('catalogId')) {
-          data.catalogId = this.$toolCatalogUtils.handleCatalogIdAlltoZero(data);
-        }
-        this.$api.autoexec.script.copyScript(data).then(res => {
-          if (res.Status == 'OK') {
-            this.$Message.success(this.$t('message.copysuccess'));
-            this.$router.push({
-              path: '/script-detail',
-              query: {
-                scriptId: res.Return
-              }
-            });
-          }
-        });
-      }
+      return this.persist(false);
     },
+    // 提交审核和保存草稿使用一致的基本信息。
     async submit() {
-      let isValid = await this.validate();
-      if (!isValid) {
-        return;
-      }
-      let data = Object.assign({}, this.settingConfig, this.versionConfig, this.$refs.versionEdit.save());
-      if (data && data.hasOwnProperty('catalogId')) {
+      return this.persist(true);
+    },
+    // 各入口共享提交状态，防止保存与提交审核并发创建工具。
+    async persist(submit) {
+      if (this.saving || this.loadingSource) return;
+      this.saving = true;
+      try {
+        if (this.oldId ? !this.$refs.settingForm.valid() : !(await this.validate())) return;
+        await this.$nextTick();
+        const data = { ...this.settingConfig };
+        if (this.oldId) {
+          data.id = this.oldId;
+        } else {
+          Object.assign(data, this.versionConfig, this.$refs.versionEdit.save());
+          if (this.versionId) data.versionId = this.versionId;
+        }
+        if (data.isLib == 1) delete data.actionType;
         data.catalogId = this.$toolCatalogUtils.handleCatalogIdAlltoZero(data);
+        const api = this.$api.autoexec.script;
+        const res = this.oldId ? await api.copyScript(data) : await api.saveScript(data);
+        if (res.Status !== 'OK') return;
+        if (this.oldId) {
+          this.$Message.success(this.$t('message.copysuccess'));
+          this.$router.push({path: '/script-detail', query: {scriptId: res.Return}});
+          return;
+        }
+        this.id = res.Return.id;
+        this.versionId = res.Return.versionId;
+        if (submit) {
+          this.userType = res.Return.isReviewable == 1 ? 'review' : 'submit';
+          await api.submitScript({versionId: this.versionId});
+          this.$Message.success(this.$t('message.commitsuccess'));
+          this.isReviewShow = true;
+        } else {
+          this.$Message.success(this.$t('message.savesuccess'));
+          this.$router.push({path: '/script-detail', query: {versionId: this.versionId}});
+        }
+      } finally {
+        this.saving = false;
       }
-      let res = await this.$api.autoexec.script.saveScript(data);
-      this.$Message.success(this.$t('message.commitsuccess'));
-      let config = res.Return;
-      this.id = config.id;
-      this.versionId = config.versionId;
-      let isReviewable = config.isReviewable;
-      if (isReviewable == 1) {
-        this.userType = 'review';
-      } else {
-        this.userType = 'submit';
-      }
-      await this.$api.autoexec.script.submitScript({ versionId: this.versionId});
-      this.isReviewShow = true;
     },
     updateData(status) {
       let param = {

@@ -4,6 +4,7 @@
       :title="$t('dialog.title.edittarget', {target: $t('page.basicinfo')})"
       type="modal"
       :isShow="true"
+      :loading="saving"
       @on-ok="save"
       @on-close="closeDialog"
     >
@@ -43,6 +44,8 @@
   </div>
 </template>
 <script>
+import { actionTypeField, actionTypeLabel } from '../common/tool-action-type.js';
+
 export default {
   name: '',
   components: {
@@ -64,6 +67,7 @@ export default {
   },
   data() {
     return {
+      saving: false,
       list: this.$utils.deepClone(this.settingList),
       settingForm: [],
       settingConfig: {},
@@ -196,6 +200,7 @@ export default {
             this.changeLabel(val, 'riskName');
           }
         },
+        actionTypeField(this, this.operationType === 'tool'),
         {
           type: 'select',
           name: 'customTemplateId',
@@ -336,7 +341,7 @@ export default {
       });
     },
     deleteSettingList() {
-      let deleteList = ['execModeText', 'riskName', 'customTemplateName'];
+      let deleteList = ['execModeText', 'riskName', 'actionType', 'customTemplateName'];
       this.list = this.list.filter(item => !deleteList.includes(item.name));
       this.$set(this.settingConfig, 'execMode', null);
       this.$set(this.settingConfig, 'riskId', null);
@@ -346,38 +351,34 @@ export default {
       let findItem = this.list.findIndex(item => item.name == 'isLibName');
       this.list.splice(findItem + 1, 0, {name: 'execModeText', text: '', label: this.$t('page.executionmode'), isRequired: true});
       this.list.splice(findItem + 2, 0, {name: 'riskName', text: '', label: this.$t('term.autoexec.risklevel'), isRequired: true});
-      this.list.splice(findItem + 3, 0, {name: 'customTemplateName', text: '-', label: this.$t('page.customtemplate'), isRequired: false });
+      this.list.splice(findItem + 3, 0, {name: 'actionType', text: actionTypeLabel(this, this.settingConfig.actionType), label: this.$t('term.autoexec.actiontype'), isRequired: true});
+      this.list.splice(findItem + 4, 0, {name: 'customTemplateName', text: '-', label: this.$t('page.customtemplate'), isRequired: false });
     },
-    save() {
-      if (!this.$refs.settingForm.valid()) {
-        return;
-      }
-      let data = {
-        id: this.id
-      };
-      if (this.operationType == 'tool') {
-        Object.assign(data, {customTemplateId: this.settingConfig.customTemplateId ? this.settingConfig.customTemplateId : null});
-        this.$api.autoexec.tool.updateToolCustomtemplate(data).then(res => {
-          if (res.Status == 'OK') {
-            this.$Message.success(this.$t('message.savesuccess')); //保存成功
-            this.$emit('close', this.list, this.settingConfig);
+    // 工具库只允许修改模板，自定义工具的分类随基本信息一起保存。
+    async save() {
+      if (this.saving || !this.$refs.settingForm.valid()) return;
+      this.saving = true;
+      try {
+        let res;
+        if (this.operationType === 'tool') {
+          res = await this.$api.autoexec.tool.updateToolCustomtemplate({id: this.id, customTemplateId: this.settingConfig.customTemplateId || null});
+        } else {
+          const data = { ...this.settingConfig, id: this.id };
+          if (data.catalogId) data.catalogId = this.$toolCatalogUtils.handleCatalogIdAlltoZero(data);
+          if (data.isLib == 1) {
+            delete data.execMode;
+            delete data.riskId;
+            delete data.actionType;
           }
-        });
-      } else {
-        data = Object.assign(data, this.settingConfig);
-        if (data && data.catalogId) {
-          data.catalogId = this.$toolCatalogUtils.handleCatalogIdAlltoZero(data);
+          res = await this.$api.autoexec.script.saveBaseinfo(data);
         }
-        if (data.isLib == 1) {
-          delete data.execMode;
-          delete data.riskId;
+        if (res.Status === 'OK') {
+          this.changeLabel(actionTypeLabel(this, this.settingConfig.actionType), 'actionType');
+          this.$Message.success(this.$t('message.savesuccess'));
+          this.$emit('close', this.list, this.settingConfig);
         }
-        this.$api.autoexec.script.saveBaseinfo(data).then(res => {
-          if (res.Status == 'OK') {
-            this.$Message.success(this.$t('message.savesuccess')); //保存成功
-            this.$emit('close', this.list, this.settingConfig);
-          }
-        });
+      } finally {
+        this.saving = false;
       }
     },
     closeDialog() {
