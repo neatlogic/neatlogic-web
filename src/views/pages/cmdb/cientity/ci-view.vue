@@ -16,7 +16,7 @@
             :ciId="ciId && parseInt(ciId)"
             :toggleable="false"
             :isShowInCiEntityQuery="1"
-            @click="switchCi"
+            @click="selectCiFromTree"
           ></ciTypeList>
         </div>
       </template>
@@ -272,6 +272,12 @@ export default {
     toParentCi(ciId) {
       const ci = { id: ciId };
       this.switchCi(ci);
+    },
+    // 模型树回显当前节点也会触发点击，不能重复初始化并清空正在查询的模型。
+    selectCiFromTree(ci) {
+      if (ci && String(ci.id) !== String(this.ciId)) {
+        this.switchCi(ci);
+      }
     },
     // 手工切模型不重新应用原路由中的事件范围。
     switchCi(ci) {

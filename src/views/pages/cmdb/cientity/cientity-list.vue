@@ -755,6 +755,10 @@ export default {
       this.currentRel = relentity;
       this.isRelCientityDialogShow = true;
     },
+    // 模型切换和组件销毁后，停止旧查询的回写和后续请求。
+    isCurrentCi(ciId) {
+      return !this._isDestroyed && this.ciId === ciId;
+    },
     // 固定条件先校验元数据再检索，防止首次请求或元数据失效时展示未过滤数据。
     async init() {
       if (this.conditionReadonly) {
@@ -793,12 +797,15 @@ export default {
         }
         return;
       }
+      const ciId = this.ciId;
       await this.searchCiEntity();
+      if (!this.isCurrentCi(ciId)) return;
       this.tabloading = false;
-      await this.getGlobalAttrList();
-      await this.getAttrByCiId();
-      await this.getRelByCiId();
-      await this.getDownwardCiByCiId();
+      // 切换模型时详情会暂时清空，旧查询不能再用空 ID 或新模型的 ID 加载后续数据。
+      for (const load of [this.getGlobalAttrList, this.getAttrByCiId, this.getRelByCiId, this.getDownwardCiByCiId]) {
+        await load();
+        if (!this.isCurrentCi(ciId)) return;
+      }
       this.searchGroup();
       await this.getCiAttrRelList();
     },
@@ -893,6 +900,7 @@ export default {
     },
     async searchCiEntity(current) {
       if (this.conditionReadonly && !this.lockedConditionReady) return;
+      const ciId = this.ciId;
       //清空选中列表
       if (!this.selectedRemain) {
         this.selectedIndexList = [];
@@ -959,6 +967,8 @@ export default {
       await this.$api.cmdb.cientity
         .searchCiEntity(this.searchParam)
         .then(res => {
+          // 避免旧模型的查询结果覆盖刚切换的列表和分页。
+          if (!this.isCurrentCi(ciId)) return;
           this.searchParam.currentPage = res.Return.currentPage;
           this.searchParam.pageSize = res.Return.pageSize;
           this.ciEntityData = res.Return;
@@ -990,7 +1000,7 @@ export default {
           this.selectedCiEntityList = [];
         })
         .finally(() => {
-          this.isLoading = false;
+          if (this.isCurrentCi(ciId)) this.isLoading = false;
         });
     },
     async getGlobalAttrList() {
