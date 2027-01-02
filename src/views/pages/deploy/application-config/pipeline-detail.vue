@@ -554,6 +554,10 @@ export default {
         if (l.hasOwnProperty('parentIsActive')) {
           this.$set(obj, 'parentIsActive', l.parentIsActive);
         }
+        // 模块锁定时，isActive 用于展示和校验，保存及暂存需同时传回环境原有状态。
+        if (l.hasOwnProperty('envIsActive')) {
+          this.$set(obj, 'envIsActive', l.envIsActive);
+        }
         if (!this.envId && !this.$utils.isEmpty(obj.config)) {
           this.$set(obj.config, 'executeConfig', {}); //应用层和模块层：阶段不需要设置执行目标
         }
